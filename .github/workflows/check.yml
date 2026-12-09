@@ -1,0 +1,20 @@
+name: Forecaster
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker compose build
+      - run: python3 check.py
+      - run: docker compose up -d --wait --wait-timeout 60
+      - run: curl -fsS 'http://127.0.0.1:8787/view?period=52&scope=top'
+      - run: for file in bakery/*.js; do node --check "$file" || exit 1; done
+      - run: curl -fsS --compressed 'http://127.0.0.1:8787/workspace' -o /dev/null
+      - if: always()
+        run: docker compose down

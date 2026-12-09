@@ -1,0 +1,6 @@
+*
+!requirements.txt
+!bakery/
+!tests/
+**/__pycache__/
+**/*.pyc
