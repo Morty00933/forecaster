@@ -2,6 +2,8 @@
 
 [Русский](README.md) · [Open demo](https://morty00933.github.io/forecaster/#lab) · [Replenishment](https://morty00933.github.io/forecaster/#supply)
 
+[15-second overview](docs/tour.mp4) · [Model selection case in Russian](docs/choice.md) · [Local React and FastAPI editor](review/)
+
 Explore 762 synthetic products, compare sales and order forecasts, edit a plan and calculate replenishment. The dashboard is in Russian. Plans stay in the browser. The hosted demo uses a dated snapshot. The local server also computes paired confidence intervals.
 
 1. Choose a product or filter by category, subcategory or the top 100.

@@ -9,6 +9,23 @@ on:
 permissions:
   contents: read
 jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python -m pip install -r review/requirements.txt
+      - run: npm ci --prefix review
+      - run: npm run build --prefix review
+      - run: python -m unittest review.test_api
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 18
@@ -30,7 +47,7 @@ jobs:
         with:
           path: _site
   publish:
-    needs: verify
+    needs: [verify, review]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
