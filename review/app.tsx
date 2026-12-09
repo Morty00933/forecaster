@@ -58,6 +58,21 @@ function App() {
   useEffect(() => {
     void load();
   }, []);
+  async function older(current: Plan) {
+    setBusy(true);
+    setError("");
+    try {
+      const before = current.history[current.history.length - 1].version;
+      const rows = await request<Entry[]>(
+        "/api/plans/" + current.sku + "/history?before=" + before,
+      );
+      setPlan({ ...current, history: [...current.history, ...rows] });
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   const n = Number(units);
   const valid = units !== "" && Number.isInteger(n) && n >= 0 && n <= 1000000;
   const delta = plan && valid ? n - plan.base : null;
@@ -188,7 +203,11 @@ function App() {
                 </div>
               </article>
             ))}
-            {plan.version > 20 && <small>Показаны последние 20 правок</small>}
+            {plan.version > plan.history.length && (
+              <button disabled={busy} onClick={() => older(plan)}>
+                Показать предыдущие правки
+              </button>
+            )}
           </section>
         </>
       )}

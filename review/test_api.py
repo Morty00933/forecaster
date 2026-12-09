@@ -35,6 +35,24 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(restored["history"][0]["reason"], self.change["reason"])
         self.assertEqual(self.client.get("/api/plans/P1002").json()["version"], 0)
 
+    def test_history_during_edits(self):
+        for i in range(23):
+            change = dict(self.change, version=i, units=i)
+            self.assertEqual(self.client.put(self.url, json=change).status_code, 200)
+        page = self.client.get(self.url).json()["history"]
+        self.assertEqual(len(page), 20)
+        change = dict(self.change, version=23, units=23)
+        self.assertEqual(self.client.put(self.url, json=change).status_code, 200)
+        url = self.url + "/history?before="
+        older = self.client.get(url + str(page[-1]["version"])).json()
+        self.assertEqual([x["version"] for x in page + older], list(range(23, 0, -1)))
+        self.assertEqual(self.client.get(url + "1").json(), [])
+        for bad in ("0", str(2**63)):
+            self.assertEqual(self.client.get(url + bad).status_code, 422)
+        self.assertEqual(
+            self.client.get(url.replace("P1001", "unknown") + "4").status_code, 404
+        )
+
     def test_invalid(self):
         for bad in [
             {"units": -1},

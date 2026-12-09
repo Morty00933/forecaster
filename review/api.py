@@ -5,7 +5,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -61,6 +61,20 @@ def create_app(path: Path) -> FastAPI:
         with closing(sqlite3.connect(path)) as db:
             db.row_factory = sqlite3.Row
             return read(db, sku)
+
+    @app.get("/api/plans/{sku}/history")
+    def history(sku: str, before: int = Query(gt=0, le=2**63 - 1)):
+        if sku not in BASE:
+            raise HTTPException(404, "Товар не найден")
+        with closing(sqlite3.connect(path)) as db:
+            db.row_factory = sqlite3.Row
+            rows = db.execute(
+                """SELECT version, units, reason, recorded FROM changes
+                   WHERE sku=? AND week=? AND version<?
+                   ORDER BY version DESC LIMIT 20""",
+                (sku, WEEK, before),
+            )
+            return [dict(row) for row in rows]
 
     @app.put("/api/plans/{sku}")
     def update(sku: str, change: Change):
