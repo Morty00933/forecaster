@@ -70,9 +70,7 @@ async function labPage() {
       target: labTarget,
       ids: ids.join(","),
     });
-    const response = await fetch("/lab?" + query, { signal: request.signal });
-    if (!response.ok) throw Error(response.status);
-    const data = await response.json();
+    const data = await loadModels(query, request.signal);
     if (!out.isConnected || request !== labRequest) return;
     showLab(out, data, title);
   } catch (e) {
@@ -96,7 +94,7 @@ function showLab(out, data, title) {
       labTarget,
       new Set(
         [
-          sorted.find((r) => r.family === "Математика"),
+          sorted.find((r) => r.name === (labTarget === "orders" ? "События · дни недели" : "Дни недели · план акций")),
           sorted.find((r) => r.family === "ML") ?? sorted[1],
         ].map((r) => r.name),
       ),
@@ -147,14 +145,15 @@ function showLab(out, data, title) {
         data.dates[0] +
         " — " +
         data.end,
-      '<div class="j flex"><div id="labLegend" class="r flex"></div><button id="labCsv">Выгрузить CSV</button></div><div id="curves" class="scroll plot"></div><div id="tooltip" hidden></div>' +
+      '<div class="j flex"><div id="labLegend" class="r flex"></div><button class="b" id="labCsv">Выгрузить CSV</button></div><div id="curves" class="scroll plot"></div><div id="tooltip" hidden></div>' +
         note(message) +
         '<details><summary>По неделям, уп.</summary><div id="labWeekly"></div></details>',
     ) +
+    '<div id="impact"></div>' +
     section(
       "Сравнение · " + rows.length + " вариантов",
       summary +
-        '<div class="r flex"><button id="labAll">Выбрать все</button><button id="labClear">Снять выбор</button>' +
+        '<div class="r flex"><button class="b" id="labAll">Выбрать все</button><button class="b" id="labClear">Снять выбор</button>' +
         (data.weight == null
           ? ""
           : "<small>Вес LightGBM в ансамбле — " +
@@ -190,6 +189,7 @@ function showLab(out, data, title) {
           }),
         ),
     );
+  impact(data);
   plotBins = data.dates.map((s) => ({
     label: date(s),
     caption: "Неделя с " + s,

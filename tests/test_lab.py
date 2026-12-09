@@ -41,7 +41,7 @@ class Lab(unittest.TestCase):
         ix = top(self.s.past)
         result = report(self.s, self.today, "orders", "past", ",".join(map(str, ix)))
         self.assertEqual(result["count"], 100)
-        self.assertEqual(len(result["models"]), 38)
+        self.assertEqual(len(result["models"]), 39)
         np.testing.assert_equal(result["actual"], weekly(self.s.actual[ix]).sum(0))
         for model in result["models"]:
             self.assertEqual(model["metrics"]["rows"], 5200)
@@ -51,14 +51,14 @@ class Lab(unittest.TestCase):
         np.testing.assert_equal(
             other["actual"], weekly(observations(self.s.actual, CUT)["sales"])[0]
         )
-        self.assertEqual(len(other["models"]), 38)
+        self.assertEqual(len(other["models"]), 39)
 
     def test_future_and_needs(self):
         for target in ("needs", "orders", "sales"):
             result = report(self.s, self.today, target, "future", "0,4")
             self.assertEqual(result["dates"][0], "2026-12-07")
             self.assertIsNone(result["actual"])
-            self.assertEqual(len(result["models"]), 33 if target == "needs" else 38)
+            self.assertEqual(len(result["models"]), 33 if target == "needs" else 39)
             for row in result["models"]:
                 self.assertEqual(len(row["values"]), 52)
                 self.assertNotIn("metrics", row)

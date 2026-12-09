@@ -12,6 +12,7 @@ jobs:
           persist-credentials: false
       - run: docker compose build
       - run: python3 check.py
+      - run: node tests/supply.cjs
       - run: docker compose up -d --wait --wait-timeout 60
       - run: curl -fsS 'http://127.0.0.1:8787/view?period=52&scope=top'
       - run: for file in bakery/*.js; do node --check "$file" || exit 1; done

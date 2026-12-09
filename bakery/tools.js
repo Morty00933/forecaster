@@ -223,6 +223,7 @@ const pages = {
   summary: ["home", "Обзор"],
   plan: ["cal", "План заказов"],
   clients: ["people", "Клиенты"],
+  supply: ["box", "Автозаказ"],
   production: ["box", "План выпуска"],
   lab: ["flask", "Модели 52 недель"],
   experiments: ["flask", "Эксперименты"],
@@ -310,6 +311,7 @@ function toast(text) {
   timer = setTimeout(() => ($("#toast").hidden = true), 2800);
 }
 async function get(path) {
+  if (window.demoGet) return window.demoGet(path);
   const r = await fetch(path);
   if (!r.ok) throw Error("Ошибка загрузки " + r.status);
   return r.json();

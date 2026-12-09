@@ -150,7 +150,7 @@ function operations() {
       ) +
       section(
         events[episode].join(" · "),
-        '<img src="/camera.png" alt="Учебный кадр производственной зоны"><div class="r flex">' +
+        '<img src="./camera.png" alt="Учебный кадр производственной зоны"><div class="r flex">' +
           ["Подтверждено", "Ложный сигнал", "На проверку"]
             .map((t, j) =>
               cmd("decision:" + j, t, "", j === 0 ? "primary" : ""),

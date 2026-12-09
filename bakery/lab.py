@@ -27,6 +27,21 @@ def calculate(studio, cutoff, target):
     events = (np.arange(start, cutoff + 364 + extra) + 5 * row) % 37 < 5
     stores = 20 + row % 9 + np.arange(start, cutoff) // 91
     variants = []
+    steps = {}
+
+    def explain(base, weekday, season, event, result):
+        def aggregate(x):
+            if target == "needs":
+                x = demand_shift(x, cycle)
+            return weekly(x)
+
+        steps.update(
+            base=base * 7,
+            weekday=aggregate(weekday),
+            season=aggregate(weekday * season),
+            event=aggregate(result),
+        )
+
     for name, days in forecast(
         hist,
         "orders" if target == "orders" else "sales",
@@ -34,6 +49,7 @@ def calculate(studio, cutoff, target):
         events=events,
         stores=stores,
         extra=extra,
+        explain=explain,
     ):
         if target == "needs":
             days = demand_shift(days, cycle)
@@ -44,7 +60,7 @@ def calculate(studio, cutoff, target):
             weekly(hist), [v["family"] for v in studio.items], start=start // 7
         )
         variants.extend(("ML", name, m) for name, m in models.items())
-    return variants, weight, weekly(hist[:, -364:]), cycle
+    return variants, weight, weekly(hist[:, -364:]), cycle, steps
 
 
 def report(studio, today, target, when, ids):
@@ -62,7 +78,7 @@ def report(studio, today, target, when, ids):
     if cutoff < 728:
         raise ValueError("Insufficient history")
     with _lock:
-        variants, weight, baseline, cycle = calculate(studio, cutoff, target)
+        variants, weight, baseline, cycle, steps = calculate(studio, cutoff, target)
     actual = None
     if when == "past" and target != "needs":
         fact = (
@@ -92,6 +108,9 @@ def report(studio, today, target, when, ids):
         "end": stamps(cutoff + 363, 1, 1)[0],
         "count": len(ix),
         "models": rows,
+        "steps": {
+            k: np.broadcast_to(v[ix].sum(0), (52,)).tolist() for k, v in steps.items()
+        },
         "actual": actual.sum(0).tolist() if actual is not None else None,
         "reference": reference,
         "weight": weight,

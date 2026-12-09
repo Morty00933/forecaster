@@ -1,0 +1,15 @@
+const assert=require("node:assert/strict");
+const vm=require("node:vm"),fs=require("node:fs");
+const ctx={};vm.runInNewContext(fs.readFileSync("bakery/supply.js","utf8"),ctx);
+const opt={stock:4,safety:2,cycle:2,batch:5,capacity:13,receipts:[0,0,3,0,0]};
+const rows=ctx.replenish([5,1,7,30,1],opt);
+assert.equal(rows[0].order,10);
+assert.equal(rows[0].shortage,1);
+assert.equal(rows[1].arrival,0);
+assert.equal(rows[2].arrival,10);
+assert.equal(rows[2].stock,6);
+assert.equal(rows[3].shortage,14);
+assert.equal(rows[3].order,null);
+for(const r of rows)assert.equal(r.opening+r.receipt+r.arrival+r.shortage,r.stock+r.demand);
+assert.throws(()=>ctx.replenish([1,1,1,1,1],{...opt,batch:0}));
+assert.equal(ctx.replenish([1,1,1,1,1],opt)[0].order,0);

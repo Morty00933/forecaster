@@ -39,7 +39,7 @@ def design(history, horizon, start=0):
     return np.column_stack((z, np.tile(calendar, (len(x), 1)))), scale[:, None]
 
 
-def _direct(x, horizon, start):
+def _samples(x, horizon, start):
     features = []
     labels = []
     # В каждом окне целевые недели целиком принадлежат обучающей истории.
@@ -51,6 +51,11 @@ def _direct(x, horizon, start):
     a = np.vstack(features)
     y = np.concatenate(labels)
     query, level = design(x, horizon, start)
+    return a, y, query, level
+
+
+def _direct(x, horizon, start):
+    a, y, query, level = _samples(x, horizon, start)
     # Общая регрессия со свободным членом и L2-регуляризацией.
     linear = np.column_stack((a, np.ones(len(a))))
     beta = np.linalg.solve(linear.T @ linear + np.eye(linear.shape[1]), linear.T @ y)
@@ -123,6 +128,27 @@ def predict(history, groups, *, start=0, allowed=None):
     _, dev = _direct(x[:, :-13], 13, start)
     weight = fit_weight(x[:, -13:], x[:, -65:-52], dev)
     ridge, trees = _direct(x, 52, start)
+    from catboost import CatBoostRegressor
+
+    features, labels_y, query, level = _samples(x, 52, start)
+    if np.ptp(labels_y) == 0:
+        cat = np.broadcast_to(level * labels_y[0], (len(x), 52))
+    else:
+        learner = CatBoostRegressor(
+            iterations=60,
+            depth=5,
+            learning_rate=0.1,
+            loss_function="MAE",
+            random_seed=17,
+            thread_count=2,
+            verbose=False,
+            allow_writing_files=False,
+        )
+        learner.fit(features, labels_y)
+        cat = np.maximum(
+            0, learner.predict(query, thread_count=2).reshape(len(x), 52) * level
+        )
+    del features, query
     naive = x[:, -52:]
     ensemble = (1 - weight) * naive + weight * trees
     grouped = np.zeros_like(trees)
@@ -146,6 +172,7 @@ def predict(history, groups, *, start=0, allowed=None):
         (old > 0) & (recent < old * 0.4), 0.6 * recent + 0.4 * trees, route
     )
     values = {
+        "CatBoost · прямой прогноз": cat,
         "Ridge · прямой прогноз": ridge,
         "LightGBM · прямой прогноз": trees,
         "Ансамбль · LightGBM и прошлый год": ensemble,

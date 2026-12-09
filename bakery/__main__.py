@@ -40,6 +40,7 @@ def serve(model, host):
         for url, name, mime in [
             ("/", "home.html", "text/html"),
             ("/style.css", "style.css", "text/css"),
+            ("/supply.js", "supply.js", "text/javascript"),
             ("/lab.js", "lab.js", "text/javascript"),
             ("/app.js", "app.js", "text/javascript"),
             ("/tools.js", "tools.js", "text/javascript"),

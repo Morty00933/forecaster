@@ -75,12 +75,12 @@ function route() {
     page = "safety";
   if (page === "lab") switchTime(labFuture);
   if (page === "experiments" && edition === "dev") switchTime(false);
-  if (page === "plan" || page === "production" || page === "clients")
+  if (page === "supply" || page === "plan" || page === "production" || page === "clients")
     switchTime(true);
   if (["accuracy", "rules", "summary"].includes(page)) switchTime(false);
-  if (["clients", "production"].includes(page) && sku == null)
+  if (["clients", "production", "supply"].includes(page) && sku == null)
     sku = selectIds()[0] ?? 207;
-  if (["clients", "production"].includes(page)) day = Math.max(day, 7);
+  if (["clients", "production", "supply"].includes(page)) day = Math.max(day, 7);
   if (edition !== "cv" && sku != null && !selectIds().includes(sku)) {
     scope = "all";
     family = kind = "";
@@ -132,11 +132,11 @@ function render() {
         )) +
     '<div class="rail">' +
     {
-      dev: ["experiments", "lab", "accuracy", "rules"],
-      partners: ["clients", "plan", "production"],
-      factory: ["production", "plan", "clients"],
+      dev: ["experiments", "lab", "supply", "accuracy", "rules"],
+      partners: ["clients", "plan", "supply", "production"],
+      factory: ["production", "plan", "supply", "clients"],
       cv: ["safety", "events"],
-      main: ["summary", "plan", "clients", "production"],
+      main: ["summary", "plan", "supply", "clients", "production"],
     }[edition]
       .map(nav)
       .join("") +
@@ -182,10 +182,11 @@ function render() {
     "</span>" +
     i("right", 13) +
     pages[page][1] +
-    '<span class="push"></span><small>Демонстрационные данные</small></header><section class="wrap"><div class="j flex"><h1>' +
+    '<span class="push"></span><small>Демонстрационные данные' + (window.demoGet ? ' · срез ' + ws.today : '') + '</small></header><section class="wrap"><div class="j flex"><h1>' +
     title +
     '</h1><div id="actions" class="r flex"></div></div><div id="content"></div></section></main>';
-  if (page === "lab") labPage();
+  if (page === "supply") supplyPage();
+  else if (page === "lab") labPage();
   else if (["experiments", "plan", "accuracy"].includes(page)) forecastPage();
   else operations();
 }
@@ -784,8 +785,9 @@ function choose(id) {
       "accuracy",
       "clients",
       "production",
+      "supply",
     ].includes(page) ||
-    (sku == null && ["clients", "production"].includes(page))
+    (sku == null && ["clients", "production", "supply"].includes(page))
   )
     go("experiments");
   else render();

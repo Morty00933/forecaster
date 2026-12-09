@@ -38,6 +38,7 @@ if __name__ == "__main__":
             "--rm",
             "--network=none",
             "--read-only",
+            "--tmpfs=/tmp:rw,noexec,nosuid,size=64m,mode=1777",
             "--name",
             tag,
             "forecaster:portfolio",

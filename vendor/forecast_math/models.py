@@ -11,7 +11,9 @@ def ratio(a, b):
     )
 
 
-def forecast(history, target, *, groups=None, events=None, stores=None, extra=0):
+def forecast(
+    history, target, *, groups=None, events=None, stores=None, extra=0, explain=None
+):
     """Генератор пар (название, прогноз). Календарь событий включает историю и горизонт."""
     x = np.asarray(history, float)
     if (
@@ -68,6 +70,9 @@ def forecast(history, target, *, groups=None, events=None, stores=None, extra=0)
     event = np.where(future, uplift, 1)
     annual_model = by_day * season
     holiday = annual_model * event
+    if explain is not None:
+        # Используем компоненты самого расчёта до округления и сдвига.
+        explain(base=base, weekday=by_day, season=season, event=event, result=holiday)
 
     def recent(k, weekday=True):
         window = regular[:, -7 * k :]
