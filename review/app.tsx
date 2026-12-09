@@ -15,9 +15,12 @@ type Plan = Product & {
   history: Entry[];
 };
 
+class StalePlan extends Error {}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
   const data = await response.json();
+  if (response.status === 409) throw new StalePlan();
   if (!response.ok)
     throw Error(
       typeof data.detail === "string"
@@ -33,8 +36,10 @@ function App() {
   const [units, setUnits] = useState("");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
+  const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
   function accept(p: Plan) {
+    setConflict(false);
     setPlan(p);
     setUnits(String(p.units));
     setReason("");
@@ -82,7 +87,7 @@ function App() {
       void load(sku);
   }
   async function save() {
-    if (!plan || busy) return;
+    if (!plan || busy || conflict) return;
     setBusy(true);
     setError("");
     try {
@@ -94,7 +99,11 @@ function App() {
         }),
       );
     } catch (e) {
-      setError(String(e));
+      if (e instanceof StalePlan) {
+        setConflict(true);
+      } else {
+        setError(String(e));
+      }
     } finally {
       setBusy(false);
     }
@@ -105,6 +114,28 @@ function App() {
         Forecaster / Учебный пример · <a href="/docs">Описание API</a>
       </header>
       <h1>Проверка недельного плана</h1>
+      {conflict && plan && (
+        <div role="alert">
+          План изменился. Ваша правка пока в форме. Сверьте её с новой версией.
+          <button
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError("");
+              try {
+                setPlan(await request<Plan>("/api/plans/" + plan.sku));
+                setConflict(false);
+              } catch (e) {
+                setError(String(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Обновить план, сохранив черновик
+          </button>
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
       {!plan && (
         <button disabled={busy} onClick={() => reset()}>
@@ -177,7 +208,7 @@ function App() {
               </label>
               <button
                 type="submit"
-                disabled={busy || !valid || !reason.trim() || n === plan.units}
+                disabled={busy || conflict || !valid || !reason.trim() || n === plan.units}
               >
                 Сохранить правку
               </button>
