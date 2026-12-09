@@ -1,6 +1,7 @@
 *
 !requirements.txt
 !bakery/
+!vendor/
 !tests/
 **/__pycache__/
 **/*.pyc

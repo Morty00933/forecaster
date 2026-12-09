@@ -73,6 +73,7 @@ function route() {
   page = Object.hasOwn(pages, name) ? name : requestedView ? landing : prefs().start;
   if (edition === "cv" && !["safety", "events", "profile"].includes(page))
     page = "safety";
+  if (page === "lab") switchTime(labFuture);
   if (page === "experiments" && edition === "dev") switchTime(false);
   if (page === "plan" || page === "production" || page === "clients")
     switchTime(true);
@@ -131,7 +132,7 @@ function render() {
         )) +
     '<div class="rail">' +
     {
-      dev: ["experiments", "accuracy", "rules"],
+      dev: ["experiments", "lab", "accuracy", "rules"],
       partners: ["clients", "plan", "production"],
       factory: ["production", "plan", "clients"],
       cv: ["safety", "events"],
@@ -144,7 +145,7 @@ function render() {
       : '<div class="cap">Анализ</div>' +
         {
           dev: ["summary", "plan", "cases"],
-          main: ["experiments", "accuracy", "rules", "cases", "safety"],
+          main: ["experiments", "lab", "accuracy", "rules", "cases", "safety"],
           partners: ["summary", "accuracy"],
           factory: ["summary", "accuracy"],
         }[edition]
@@ -175,7 +176,7 @@ function render() {
     "</a></aside><main><header>" +
     cmd("menu", "", "settings", "plain burger", "Открыть меню") +
     '<span class="muted">' +
-    (["experiments", "accuracy", "cases", "rules"].includes(page)
+    (["experiments", "lab", "accuracy", "cases", "rules"].includes(page)
       ? "Анализ"
       : "Рабочее место") +
     "</span>" +
@@ -184,7 +185,8 @@ function render() {
     '<span class="push"></span><small>Демонстрационные данные</small></header><section class="wrap"><div class="j flex"><h1>' +
     title +
     '</h1><div id="actions" class="r flex"></div></div><div id="content"></div></section></main>';
-  if (["experiments", "plan", "accuracy"].includes(page)) forecastPage();
+  if (page === "lab") labPage();
+  else if (["experiments", "plan", "accuracy"].includes(page)) forecastPage();
   else operations();
 }
 function modal(title, body) {
@@ -777,6 +779,7 @@ function choose(id) {
     ![
       "summary",
       "experiments",
+      "lab",
       "plan",
       "accuracy",
       "clients",

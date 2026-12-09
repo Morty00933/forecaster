@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from .cases import Studio
+from .lab import report
 from .workspace import build_workspace
 
 TASKS = [
@@ -39,6 +40,7 @@ def serve(model, host):
         for url, name, mime in [
             ("/", "home.html", "text/html"),
             ("/style.css", "style.css", "text/css"),
+            ("/lab.js", "lab.js", "text/javascript"),
             ("/app.js", "app.js", "text/javascript"),
             ("/tools.js", "tools.js", "text/javascript"),
             ("/operations.js", "operations.js", "text/javascript"),
@@ -63,7 +65,23 @@ def serve(model, host):
                 elif url.path in assets:
                     body, mime = assets[url.path]
                 else:
-                    if url.path == "/catalog":
+                    if url.path == "/lab":
+                        query = parse_qs(
+                            url.query,
+                            max_num_fields=4,
+                            keep_blank_values=True,
+                            strict_parsing=True,
+                        )
+                        if set(query) != {"today", "target", "when", "ids"} or any(
+                            len(v) != 1 for v in query.values()
+                        ):
+                            raise ValueError()
+                        params = {k: v[0] for k, v in query.items()}
+                        today = date.fromisoformat(params.pop("today"))
+                        if abs((today - datetime.now(UTC).date()).days) > 1:
+                            raise ValueError()
+                        result = report(model, today, **params)
+                    elif url.path == "/catalog":
                         result = model.items
                     elif url.path == "/view":
                         options = parse_qs(url.query, max_num_fields=6)

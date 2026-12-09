@@ -224,6 +224,7 @@ const pages = {
   plan: ["cal", "План заказов"],
   clients: ["people", "Клиенты"],
   production: ["box", "План выпуска"],
+  lab: ["flask", "Модели 52 недель"],
   experiments: ["flask", "Эксперименты"],
   accuracy: ["target", "Точность"],
   rules: ["sliders", "Коэффициенты"],

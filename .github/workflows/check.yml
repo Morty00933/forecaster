@@ -16,5 +16,6 @@ jobs:
       - run: curl -fsS 'http://127.0.0.1:8787/view?period=52&scope=top'
       - run: for file in bakery/*.js; do node --check "$file" || exit 1; done
       - run: curl -fsS --compressed 'http://127.0.0.1:8787/workspace' -o /dev/null
+      - run: curl -fsS "http://127.0.0.1:8787/lab?target=orders&when=past&ids=0&today=$(date -u +%F)" -o /dev/null
       - if: always()
         run: docker compose down

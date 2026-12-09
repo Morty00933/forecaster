@@ -70,18 +70,23 @@ def observations(actual, offset):
     return {"actual": actual, "ship": ship, "sales": sales, "short": actual - ship}
 
 
+def history_panel(studio, length):
+    data = np.column_stack([studio.past, studio.actual])
+    if length > data.shape[1]:
+        extra = []
+        for start_day in range(data.shape[1], length, 364):
+            extra.append(series(364, start_day)[0])
+        data = np.column_stack([data, *extra])
+    return data[:, :length]
+
+
 def build_workspace(studio, today=None):
     today = today or datetime.now(UTC).date()
     monday = today - timedelta(days=today.weekday())
     offset = (monday - START).days
     # Годовая проверка остаётся фиксированной, оперативный план движется по календарю.
     out = {"today": today.isoformat()}
-    data = np.column_stack([studio.past, studio.actual])
-    if offset + 7 > data.shape[1]:
-        extra = []
-        for start_day in range(data.shape[1], offset + 7, 364):
-            extra.append(series(364, start_day)[0])
-        data = np.column_stack([data, *extra])
+    data = history_panel(studio, offset + 7)
     for name, cutoff in (("past", CUT), ("future", offset)):
         current = name == "future"
         hist = data[:, :cutoff] if current else studio.past

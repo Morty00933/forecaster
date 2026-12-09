@@ -1,0 +1,27 @@
+{
+  "forecast-math": {
+    "url": "https://github.com/Morty00933/forecast-math",
+    "commit": "fd662d8da3425bf500d4bd657439ad44e7dd7288",
+    "files": {
+      "forecast_math/models.py": "c87a04b0d73a27869fe4ac0e968b885af337bb6deb3759720832cdd0bef0c9db",
+      "forecast_math/profiles.py": "d5046f21bc8d940df7252dd67eb9b3a1c0a29e4ba72ab2e5c1937f9a1cf2ae40",
+      "forecast_math/__init__.py": "93a5a175eb8dfd1724baf834d5279fc376f1a411bdbf1691528656509373a458"
+    }
+  },
+  "forecast-ml": {
+    "url": "https://github.com/Morty00933/forecast-ml",
+    "commit": "710140e585d4e4c8d6ded627bbab4684c83362cb",
+    "files": {
+      "forecast_ml/direct.py": "6bb31e9ca82b2cd8af84c8c0059f6e4f3dc3d11a14a9e0b2a089b99a570ad0e8",
+      "forecast_ml/__init__.py": "fdaad7a659c07eef171b6000ae25e1e29d37162c1475325f87f8d5aa828aad90"
+    }
+  },
+  "forecast-evaluation": {
+    "url": "https://github.com/Morty00933/forecast-evaluation",
+    "commit": "3aec12c84c4794506ce62c8fb7a338f5011b9661",
+    "files": {
+      "forecast_evaluation/metrics.py": "e9d37ba9ae9f3bc3a4a3b7a09edde9860c2342eb0620b7490d82cf76e6d76508",
+      "forecast_evaluation/__init__.py": "1d51d8e6623a1aa6b35c58175f2f59cc3146c6adf45e86e16a680d61430be3eb"
+    }
+  }
+}
