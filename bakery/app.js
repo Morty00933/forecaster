@@ -110,7 +110,15 @@ function nav(k) {
 }
 function render() {
   const p = prefs();
-  document.body.dataset.theme = p.dark ? "dark" : "light";
+  const tableView = p.tableFirst && !p.dark && edition === "main";
+  document.body.dataset.theme = p.dark ? "dark" : tableView ? "blue" : "light";
+  const quickLinks = ["plan", "supply", "production", "lab", "history"];
+  const quickNav = edition === "main" && (tableView || (showTree && p.dark))
+    ? '<nav class="quick" aria-label="Быстрые переходы">' +
+      quickLinks.map(k => '<a href="#' + k + '" title="' + pages[k][1] + '" aria-label="' +
+        pages[k][1] + '"' + (k === page ? ' aria-current="page"' : '') + '>' +
+        i(pages[k][0]) + '<span>' + pages[k][1] + '</span></a>').join("") + '</nav>'
+    : "";
   document.body.className =
     (p.compact ? "compact " : "") +
     (menu ? "open " : "") +
@@ -182,7 +190,7 @@ function render() {
     dd +
     "</a></aside>" +
     (menu ? '<button class="dismiss" data-do="menu" aria-label="Закрыть меню"></button>' : "") +
-    "<main><header>" +
+    "<main><header>" + quickNav +
     cmd("menu", "", "settings", "plain burger", "Открыть меню") +
     '<span class="muted">' +
     (["experiments", "lab", "accuracy", "cases", "rules"].includes(page)
@@ -202,8 +210,16 @@ function render() {
   else if (["experiments", "plan", "accuracy"].includes(page)) forecastPage();
   else operations();
 }
+const layouts = [
+  { title: "А · График", dark: false, tableFirst: false, tree: false },
+  { title: "Б · Таблица", dark: false, tableFirst: true, tree: false },
+  { title: "В · Каталог", dark: true, tableFirst: false, tree: true },
+];
 function viewSettings() {
-  return [
+  const active = layouts.findIndex(layout => ["dark", "tableFirst", "tree"].every(k => prefs()[k] === layout[k]));
+  const presets = edition === "cv" ? "" :
+    '<b>Расположение данных</b>' + tabs("layout", layouts.map(item => item.title), active, "switch presets");
+  return presets + [
     ["dark", "Тёмная тема"],
     ...(edition === "cv" ? [] : [["tableFirst", "Таблица над графиком"], ["tree", "Открывать каталог вместо меню"]]),
   ].map(([key, title]) =>
@@ -1001,7 +1017,7 @@ function settings() {
     '<div class="stack">' + viewSettings() +
       tabs(
         "quiet",
-        ["А · Значки и текст", "Б · Только текст"],
+        ["Значки и текст", "Только текст"],
         +prefs().quiet,
         "switch",
       ) +
@@ -1157,6 +1173,13 @@ document.addEventListener("click", (e) => {
       changeLines([...defaults.visible]);
       lines();
       return;
+    case "layout": {
+      const {dark, tableFirst, tree} = layouts[n];
+      showTree = tree;
+      pref({dark, tableFirst, tree, collapsed: false});
+      if (dialog.open) dialog.close();
+      return;
+    }
     case "settings":
       settings();
       return;

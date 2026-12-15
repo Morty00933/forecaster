@@ -1106,3 +1106,31 @@ body:has(dialog[open]) { overflow:hidden }
   #adjust input, #adjust select, #adjust textarea { font-size:16px }
   .stack { grid-template-columns:minmax(0,1fr) }
 }
+
+body[data-theme="blue"] {
+  --surface:#f4f7fc; --brand:#1251cf; --selected:#e5efff; --plan:#1659e2;
+  --forecast:#c86d00; --green:#1659e2; --line:#dce3ed;
+}
+.quick { display:none }
+.presets { display:flex;flex-wrap:wrap }
+.presets .tab { flex:1; padding-inline:6px; min-height:40px }
+@media(min-width:1180px) {
+  .quick { display:flex;align-items:center;gap:8px }
+  .quick a { display:flex;align-items:center;justify-content:center;min-height:40px;border-radius:6px;padding:0 10px }
+  .quick a:hover,.quick a[aria-current] { color:var(--brand);background:var(--selected) }
+  [data-theme="blue"] header:has(.quick) { font-size:0;gap:0 }
+  [data-theme="blue"] header:has(.quick) > :is(svg,.muted) { display:none }
+  [data-theme="blue"] header:has(.quick) small { font-size:12px }
+  [data-theme="blue"] .quick { font-size:14px;font-weight:600 }
+  [data-theme="blue"] .quick svg { display:none }
+  [data-theme="dark"]:not(.collapse):has(.quick) aside { left:52px }
+  [data-theme="dark"]:not(.collapse):has(.quick) main { margin-left:289px }
+  [data-theme="dark"]:not(.collapse) .quick {
+    position:fixed;inset:0 auto 0 0;width:52px;padding-top:12px;background:var(--paper);
+    flex-direction:column;border-right:1px solid var(--line);z-index:5;
+  }
+  [data-theme="dark"] .quick span, [data-theme="dark"].collapse .quick { display:none }
+}
+@media(min-width:1180px) and (max-width:1360px) {
+  [data-theme="dark"]:not(.collapse):has(.quick) main { margin-left:260px }
+}

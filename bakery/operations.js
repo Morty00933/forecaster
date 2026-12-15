@@ -45,7 +45,7 @@ function operations() {
         '<div class="stack">' + viewSettings() + '<b>Меню слева</b>' +
           tabs(
             "quiet",
-            ["А · Значки и текст", "Б · Только текст"],
+            ["Значки и текст", "Только текст"],
             +p.quiet,
             "switch",
           ) +
