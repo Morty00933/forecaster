@@ -201,10 +201,10 @@ const colors = {
   smooth: "#6776bc",
   blend: "#913d70",
   regular: "#80886a",
-  actual: "#366a99",
-  plan: "#263332",
+  actual: "var(--fact)",
+  plan: "var(--plan)",
   ship: "#796c99",
-  season: "#087d74",
+  season: "var(--forecast)",
   promo: "#ce6b2b",
   previous: "#8897a4",
   median: "#9a536e",
@@ -235,8 +235,11 @@ const pages = {
   profile: ["user", "Мой профиль"],
 };
 const logo =
-  '<svg width="26" height="28" viewBox="0 0 26 28"><path d="M1 3H25L21 9H1ZM1 12H18L14 18H1ZM1 21H11L7 27H1Z" fill="#26302b"/><path d="M18 18L22 12H26V18Z" fill="#d46833"/></svg>';
+  '<svg width="26" height="28" viewBox="0 0 26 28"><path d="M1 15h6v12H1zM10 8h6v19h-6zM19 1h6v26h-6z" fill="var(--brand)"/></svg>';
 const defaults = {
+  dark: false,
+  tableFirst: false,
+  tree: false,
   quiet: false,
   compact: false,
   collapsed: false,
@@ -262,6 +265,7 @@ function read() {
   version = localStorage.getItem(key);
   if (version) {
     state = JSON.parse(version);
+    state.prefs = { ...defaults, ...state.prefs };
     if (!state.calendar) {
       const iso = (d) =>
         new Date(Date.UTC(2025, 11, 29 + Number(d))).toISOString().slice(0, 10);
@@ -333,7 +337,8 @@ function csv(rows) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 function graph(sets, bins, focus) {
-  const W = 1207,
+  const width = $("#curves")?.clientWidth || $("#chart")?.clientWidth || $("#content").clientWidth;
+  const W = Math.max(280, Math.round(width)),
     H = 223,
     nums = sets.flatMap((s) => s.values).filter((n) => n != null),
     high = Math.max(1, ...nums),
@@ -346,7 +351,7 @@ function graph(sets, bins, focus) {
     ].find((k) => Math.ceil(high / k) - Math.floor(low / k) <= 4) ||
     Math.ceil(high / 4);
   const base = Math.max(0, Math.ceil(high / step) - 4) * step,
-    left = high >= 100000 ? 90 : 57;
+    left = high >= 100000 ? 74 : high >= 1000 ? 56 : 33;
   const dx = (W - left - 40) / Math.max(1, bins.length - 1);
   const x = (j) => (bins.length === 1 ? W / 2 : left + j * dx),
     y = (z) => H - 33 - ((z - base) / (4 * step)) * (H - 54);
@@ -356,15 +361,15 @@ function graph(sets, bins, focus) {
       html +=
         '<path d="M' +
         (x(j) - dx / 2) +
-        ' 10V190" stroke="#d7dcd7" stroke-dasharray="3 4"/>';
+        ' 10V190" stroke="var(--line)" stroke-dasharray="3 4"/>';
     const today = bins.findIndex((b) => b.s === ws.today);
     if (today >= 0)
       html +=
         '<path d="M' +
-        x(today) +
+        Math.max(34,Math.min(W - 34,x(today))) +
         ' 17V190" stroke="#ba6931" stroke-dasharray="4 3"/><text x="' +
         x(today) +
-        '" y="12" text-anchor="middle" fill="#9d5328">Сегодня</text>';
+        '" y="12" text-anchor="middle" fill="var(--orange)">Сегодня</text>';
   }
   if (focus >= 0) {
     let width = Math.min(105, dx);
@@ -375,7 +380,7 @@ function graph(sets, bins, focus) {
       (H - 45) +
       '" width="' +
       width +
-      '" fill="#eef4ef"/>';
+      '" fill="var(--selected)"/>';
   }
   for (let k = 0; k <= 4; k++) {
     let n = base + k * step;
@@ -384,7 +389,7 @@ function graph(sets, bins, focus) {
       left +
       " " +
       y(n) +
-      'H1192" stroke="#e8ebe7"/><text x="' +
+      'H' + (W - 12) + '" stroke="var(--line)"/><text x="' +
       (left - 11) +
       '" y="' +
       (y(n) + 4) +
@@ -393,7 +398,8 @@ function graph(sets, bins, focus) {
       "</text>";
   }
   bins.forEach((g, k) => {
-    if (bins.length > 14 && k % 7 !== 0 && k % 7 !== 3) return;
+    const stride = Math.ceil((bins.length - 1) / Math.max(1, Math.floor((W - left - 40) / (bins.length < 10 ? 82 : 74))));
+    if (k !== bins.length - 1 && (k % stride || bins.length - 1 - k < stride * 0.65)) return;
     html +=
       '<text x="' +
       x(k) +
@@ -417,7 +423,7 @@ function graph(sets, bins, focus) {
       points +
       '"/>';
     s.values.forEach((z, k) => {
-      if (z == null) return;
+      if (z == null || (k !== focus && bins.length > 14 && s.values.some((n, idx) => n != null && idx !== k))) return;
       html +=
         '<circle cx="' +
         x(k) +
@@ -425,7 +431,7 @@ function graph(sets, bins, focus) {
         y(z) +
         '" r="' +
         (k === focus ? 4.7 : 3.3) +
-        '" stroke="white" stroke-width="1.3" fill="' +
+        '" stroke="var(--paper)" stroke-width="1.3" fill="' +
         s.color +
         '"/>';
     });
@@ -441,7 +447,7 @@ function graph(sets, bins, focus) {
       '" y="0" height="220" fill="transparent"/>';
   });
   return (
-    '<svg viewBox="0 0 1207 223" role="img" aria-label="График заказов. Значения доступны в таблице" style="width:100%;font:13px Segoe UI;fill:#666e68">' +
+    '<svg viewBox="0 0 ' + W + ' 223" role="img" aria-label="График заказов. Значения доступны в таблице" style="width:100%;font:12px Segoe UI,sans-serif;fill:var(--dim)">' +
     html +
     "</svg>"
   );

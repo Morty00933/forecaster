@@ -62,7 +62,7 @@ async function labPage() {
     out.innerHTML = note("В выборке нет товаров. Измените фильтры.");
     return;
   }
-  out.innerHTML = note("Рассчитываем модели по 104 неделям истории…");
+  out.innerHTML = note(window.demoGet ? "Загружаем прогноз для выбранных товаров…" : "Рассчитываем модели по 104 неделям истории…");
   try {
     const query = new URLSearchParams({
       today: ws.today,
@@ -201,12 +201,12 @@ function showLab(out, data, title) {
       .map((r, j) => ({
         ...r,
         color:
-          ["#147560", "#3857a0", "#ae5322", "#815693"][j] ??
+          ["var(--plan)", "var(--forecast)", "var(--orange)", "#ad74b4"][j] ??
           "hsl(" + ((j * 137) % 360) + " 53% 39%)",
         dash: r.family === "ML",
       }));
     if (data.actual)
-      plotSets.unshift({ name: "Факт", values: data.actual, color: "#232a2c" });
+      plotSets.unshift({ name: "Факт", values: data.actual, color: "var(--fact)" });
     $("#labLegend").innerHTML = plotSets
       .map((r) => line(esc(r.name), r.color, r.dash))
       .join("");

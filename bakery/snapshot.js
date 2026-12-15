@@ -18,11 +18,41 @@ async function demoGet(path) {
       q.get("code") || q.get("scope") + (q.get("kind") || q.get("group") || "")
     ];
   if (path.startsWith("/case/")) return (await packed("cases"))[path.slice(6)];
-  return packed(u.pathname.slice(1));
+  return packed(u.pathname === "/workspace" ? "periods" : u.pathname.slice(1));
 }
 async function demoModels(query, signal) {
-  const data = await packed(query.get("when") + query.get("target"), signal);
-  const ids = query.get("ids").split(",").map(Number);
+  const source = query.get("when") + query.get("target");
+  const requested = query.get("ids").split(",").map(Number);
+  const size = ws.batchSize;
+  const starts = [...new Set(requested.map((id) => Math.floor(id / size) * size))];
+  const blocks = new Map();
+  // Ограничиваем число одновременных запросов при выборе всего каталога.
+  for (let i = 0; i < starts.length; i += 4) {
+    await Promise.all(starts.slice(i, i + 4).map(async (start) => {
+      const part = await packed(source + "-" + start, signal);
+      if (part.start !== start) throw Error("Несовместимый блок прогноза");
+      blocks.set(start, part);
+    }));
+  }
+  const first = blocks.get(starts[0]);
+  const join = (rows) => requested.map((id) => {
+    const part = blocks.get(id - id % size);
+    if (part.dates[0] !== first.dates[0]) throw Error("Разные периоды прогноза");
+    return rows(part)[id % size];
+  });
+  const data = {
+    ...first,
+    actual: first.actual && join((p) => p.actual),
+    cycle: first.cycle && join((p) => p.cycle),
+    steps: Object.fromEntries(Object.keys(first.steps).map((k) =>
+      [k, join((p) => p.steps[k])])),
+    models: first.models.map(([family, name], i) =>
+      [family, name, join((p) => {
+        if (p.models[i][1] !== name) throw Error("Разные версии моделей");
+        return p.models[i][2];
+      })]),
+  };
+  const ids = requested.map((_, i) => i);
   const aggregate = (a) =>
     Array.from({ length: 52 }, (_, j) =>
       ids.reduce((s, i) => s + a[i][j % a[i].length], 0),

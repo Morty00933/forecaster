@@ -41,7 +41,11 @@ if __name__ == "__main__":
         encoding="utf-8",
     )
     write("catalog", studio.items)
-    write("workspace", build_workspace(studio, today))
+    workspace = build_workspace(studio, today)
+    for period in ("past", "future"):
+        write("daily-" + period, workspace[period].pop("data"))
+    workspace["batchSize"] = 32
+    write("periods", workspace)
     write("cases", {k: studio.example(k) for k in TASKS})
     for period in (14, 52):
         reports = {
@@ -73,15 +77,19 @@ if __name__ == "__main__":
                     if target == "orders"
                     else observations(studio.actual, CUT)["sales"]
                 ).tolist()
-            write(
-                when + target,
-                {
-                    "dates": stamps(cut, 52, 7),
-                    "end": stamps(cut + 363, 1, 1)[0],
-                    "weight": weight,
-                    "cycle": cycle.tolist() if target == "needs" else None,
-                    "actual": actual,
-                    "steps": {k: v.tolist() for k, v in steps.items()},
-                    "models": [[f, n, v.tolist()] for f, n, v in variants],
-                },
-            )
+            size = workspace["batchSize"]
+            for start in range(0, len(studio.items), size):
+                block = slice(start, start + size)
+                write(
+                    f"{when}{target}-{start}",
+                    {
+                        "start": start,
+                        "dates": stamps(cut, 52, 7),
+                        "end": stamps(cut + 363, 1, 1)[0],
+                        "weight": weight,
+                        "cycle": cycle[block].tolist() if target == "needs" else None,
+                        "actual": actual[block] if actual is not None else None,
+                        "steps": {k: v[block].tolist() for k, v in steps.items()},
+                        "models": [[f, n, v[block].tolist()] for f, n, v in variants],
+                    },
+                )

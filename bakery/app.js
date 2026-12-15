@@ -16,7 +16,8 @@ let items,
   sets,
   bins,
   indices,
-  menu = false;
+  menu = false,
+  showTree = false;
 const dateKey = (d) => ws.future.dates[d];
 const todayIndex = () => ws.future.dates.indexOf(ws.today);
 const dateNow = () => {
@@ -109,6 +110,7 @@ function nav(k) {
 }
 function render() {
   const p = prefs();
+  document.body.dataset.theme = p.dark ? "dark" : "light";
   document.body.className =
     (p.compact ? "compact " : "") +
     (menu ? "open " : "") +
@@ -118,10 +120,15 @@ function render() {
   $("#root").innerHTML =
     '<aside><div class="brand">' +
     logo +
-    brand +
+    (showTree ? "Товары" : brand) +
     '<span class="push"></span>' +
     cmd("menu", "", "panel", "plain", "Свернуть меню") +
     "</div>" +
+    (edition === "cv" ? "" :
+      '<div class="railSwitch">' + tabs("catalog", ["Меню","Товары"], +showTree, "switch") + "</div>") +
+    (showTree ? '<input id="treeQuery" type="search" aria-label="Поиск по каталогу" placeholder="Найти товар" value="' +
+      esc(treeQuery) + '">' + (scope === "all" ? "" : cmd("filters", scope === "top" ? "TOP-100" : "Избранное", "filter")) +
+      '<div id="tree" class="rail"></div>' :
     (edition === "cv"
       ? ""
       : cmd(
@@ -167,13 +174,15 @@ function render() {
           )
           .join("")
       : "") +
-    "</div>" +
+    "</div>") +
     (edition === "cv" ? "" : nav("history")) +
     '<a class="account r" href="#profile"><span class="face">П</span><span>' +
     (edition === "cv" ? "Оператор" : "Прогнозист") +
     '<br><small>Мой профиль</small></span><span class="push"></span>' +
     dd +
-    "</a></aside><main><header>" +
+    "</a></aside>" +
+    (menu ? '<button class="dismiss" data-do="menu" aria-label="Закрыть меню"></button>' : "") +
+    "<main><header>" +
     cmd("menu", "", "settings", "plain burger", "Открыть меню") +
     '<span class="muted">' +
     (["experiments", "lab", "accuracy", "cases", "rules"].includes(page)
@@ -185,11 +194,135 @@ function render() {
     '<span class="push"></span><small>Демонстрационные данные' + (window.demoGet ? ' · срез ' + ws.today : '') + '</small></header><section class="wrap"><div class="j flex"><h1>' +
     title +
     '</h1><div id="actions" class="r flex"></div></div><div id="content"></div></section></main>';
+  catalogTree();
+  if (!ensurePeriod()) return;
+
   if (page === "supply") supplyPage();
   else if (page === "lab") labPage();
   else if (["experiments", "plan", "accuracy"].includes(page)) forecastPage();
   else operations();
 }
+function viewSettings() {
+  return [
+    ["dark", "Тёмная тема"],
+    ...(edition === "cv" ? [] : [["tableFirst", "Таблица над графиком"], ["tree", "Открывать каталог вместо меню"]]),
+  ].map(([key, title]) =>
+    '<label class="r"><input type="checkbox" data-pref="' + key + '" ' +
+    (prefs()[key] ? "checked" : "") + ">" + title + "</label>"
+  ).join("");
+}
+
+let treeQuery = "";
+function catalogTree() {
+  const tree = $("#tree");
+  if (!tree) return;
+  const query = treeQuery.trim().toLowerCase();
+  const groups = new Map();
+  for (const id of selectIds(scope, "", "")) {
+    const it = items[id];
+    if (![it.label, it.family, it.kind, it.code].join(" ").toLowerCase().includes(query)) continue;
+    if (!groups.has(it.family)) groups.set(it.family, new Map());
+    const category = groups.get(it.family);
+    if (!category.has(it.kind)) category.set(it.kind, []);
+    category.get(it.kind).push(id);
+  }
+  const branch = (label, open, rows) =>
+    "<details" + (open ? " open" : "") + "><summary>" + esc(label) + "</summary>" + rows + "</details>";
+  tree.innerHTML = [...groups].map(([name, group]) =>
+    branch(name, query || items[sku]?.family === name || family === name,
+      [...group].map(([type, ids]) => branch(type, query || ids.includes(sku) || type === kind,
+        ids.map(id => '<div class="leaf' + (id === sku ? ' selected' : '') + '">' +
+          cmd("treepick:" + id, esc(items[id].label), "", "plain", items[id].label) +
+          cmd("favorite:" + id, star(fav(id)), "", "plain", fav(id) ? "Убрать из избранного" : "В избранное") +
+          "</div>").join(""))).join(""))
+  ).join("") || note("Нет товаров. Проверьте поиск и фильтры.");
+  if (!query && tree.querySelector(".selected")) {
+    const row = tree.querySelector(".selected");
+    tree.scrollTop = row.getBoundingClientRect().top - tree.getBoundingClientRect().top - 100;
+  }
+}
+
+function summaryLine() {
+  const past = bins.flatMap(b => b.g).filter(d => d < todayIndex());
+  const open = bins.flatMap(b => b.g).filter(d => d >= todayIndex());
+  const amount = (days, k) => days.length ? sum(indices.map(id => qty(id, days, k))) : null;
+  const plan = amount(open, "plan");
+  const expected = open.length ? sum(indices.map(id =>
+    qty(id, open, id === sku ? base : state.bases[id] || "season"))) : null;
+  const total = (title, n, days) => '<div><span>' + title + '<small> · ' + days.length +
+    ' дн.</small></span><b>' + fm(n) + (n == null ? "" : " уп.") + "</b></div>";
+  return total("Факт заказов", amount(past, "actual"), past) +
+    total("По модели", expected, open) + total("План", plan, open);
+}
+
+function editPlan(d) {
+  const input = document.querySelector('.qty[data-day="' + d + '"]');
+  if (!input) return;
+  const forecast = value(sku, d, base);
+  const initial = value(sku, d, "plan");
+  const previous = state.log.find(l => l.id === sku && l.entries.some(e => e.date === dateKey(d)));
+  modal("Правка плана", `<form id="adjust" class="stack">
+    <h3 class="r">${i("cal")} ${date(dateKey(d), {day:"numeric",month:"long",weekday:"short"})}</h3>
+    <div class="j"><span>По модели</span><b>${fm(forecast)} уп.</b></div>
+    <label class="j">План, уп.<span class="r stepper">
+    ${cmd("less","−","","","Уменьшить")}<input id="amount" type="number" min="0" max="9999999" step="1" inputmode="numeric" required value="${initial}">
+    ${cmd("more","+","","","Увеличить")}</span></label>
+    <div class="j">Изменение к модели<b class="e" id="difference"></b></div>
+    <label>Причина правки<select id="reason">
+      <option value="">Выбрать причину</option><option>Дополнительная заявка</option>
+      <option>Промоакция</option><option>Нет поставки</option><option>Закрытие точки</option>
+    </select></label>
+    <label>Комментарий<textarea id="remark" rows="2" maxlength="250" placeholder="Уточните причину">${esc(comment)}</textarea></label>
+    <small>Причина и комментарий относятся ко всем правкам этого сохранения.</small>
+    <button class="b primary" type="submit">Сохранить черновик</button>
+    ${cmd("close","Отменить","","plain link")}
+    ${previous ? '<small>Последняя правка · ' + esc(previous.time) + '<br>' + esc(previous.comment) + '</small>' : ""}
+  </form>`);
+  const amount = $("#amount");
+  const update = () => {
+    $("#difference").textContent = amount.validity.valid ? sign(amount.valueAsNumber - forecast) + " уп." : "—";
+  };
+  amount.oninput = update;
+  update();
+  $("#adjust").onsubmit = (e) => {
+    e.preventDefault();
+    const text = [$("#reason").value, $("#remark").value.trim()].filter(Boolean).join(" — ");
+    if (text.length > 250) {
+      $("#remark").setCustomValidity("Сократите комментарий вместе с причиной до 250 символов");
+      $("#remark").reportValidity();
+      return;
+    }
+    if (amount.valueAsNumber !== initial) pending[d] = amount.valueAsNumber;
+    changed ||= amount.valueAsNumber !== initial || text !== comment;
+    comment = text;
+    if (!changed) return dialog.close();
+    if (save()) dialog.close();
+  };
+  $("#adjust").oninput = () => $("#remark").setCustomValidity("");
+  amount.focus();
+  amount.select();
+}
+
+const dailyRequests = new Map();
+function ensurePeriod() {
+  if (!window.demoGet || !["plan","experiments","accuracy","clients","production"].includes(page)) return true;
+  const panel = current();
+  if (panel.data) return true;
+  const key = future ? "future" : "past";
+  const out = $("#content");
+  out.innerHTML = note("Загружаем данные по дням…");
+  if (!dailyRequests.has(key)) dailyRequests.set(key, get("/daily-" + key).finally(() => dailyRequests.delete(key)));
+  dailyRequests.get(key).then(data => {
+    panel.data = data;
+    if (out.isConnected) render();
+  }).catch((error) => {
+    if (!out.isConnected) return;
+    out.innerHTML = note("Не удалось открыть данные по дням.") + cmd("retry","Повторить");
+    console.error(error);
+  });
+  return false;
+}
+
 function modal(title, body) {
   dialog.innerHTML =
     '<div class="j"><h2>' +
@@ -482,9 +615,10 @@ function forecastPage() {
     "</div></div>" +
     (!indices.length
       ? note("В выборке нет товаров. Измените фильтры.")
-      : '<div id="chart">' +
+      : (page === "plan" ? '<div id="totals" class="totals">' + summaryLine() + '</div>' : '') +
+        '<div class="analysis' + (prefs().tableFirst ? ' reversed' : '') + '"><div id="chart">' +
         chart() +
-        '</div><div class="j flex panes">' +
+        '</div><div class="sheet"><div class="j flex panes">' +
         tabs(
           "pane",
           future
@@ -503,8 +637,18 @@ function forecastPage() {
           : "") +
         '</div><div id="detail">' +
         details() +
-        "</div>");
+        "</div></div></div>");
   if (!indices.length) sets = plotSets = [];
+  if (innerWidth <= 620 && $(".weekstrip .on")) {
+    const strip = $(".weekstrip");
+    strip.scrollLeft = $(".weekstrip .on").offsetLeft - strip.clientWidth / 2;
+  }
+  const selected = document.querySelector('.qty[data-day="' + day + '"]');
+  if (selected) {
+    selected.closest("td").classList.add("current-day");
+    const scroll = selected.closest(".scroll");
+    scroll.scrollLeft = selected.offsetLeft - scroll.clientWidth / 2;
+  }
   $('[data-do="export"]').disabled = !indices.length || !sets.length;
   $('[data-do="shift:-1"]').disabled = bins[0].g[0] === 0;
   $('[data-do="shift:1"]').disabled = bins.at(-1).g.at(-1) === dates.length - 1;
@@ -550,7 +694,7 @@ function details() {
               d +
               '" inputmode="numeric" value="' +
               plan.values[j] +
-              '">',
+              '">' + cmd("edit:" + d, "", "edit", "plain pen", "Правка за " + date(dateKey(d))),
         ),
         '<b id="total">' + fm(sum(plan.values)) + "</b>",
       ]);
@@ -564,6 +708,7 @@ function details() {
         '<b id="diff">' + sign(sum(plan.values) - sum(model.values)) + "</b>",
       ]);
       footer =
+        cmd("edit:" + Math.max(day, todayIndex()), "Изменить план", "edit", "primary editMobile") +
         '<div class="j flex bar"><span>По модели <b>' +
         fm(sum(model.values)) +
         "</b> уп. за открытые дни</span>" +
@@ -734,6 +879,7 @@ function save() {
     reset();
     render();
     toast("Черновик сохранён в этом браузере");
+    return true;
   }
 }
 function logTable(ids) {
@@ -765,8 +911,13 @@ function logTable(ids) {
       )
     : note("Для этой выборки ещё нет сохранённых правок.");
 }
-function choose(id) {
+function choose(id, fromTree = false) {
   if (!leave()) return;
+  if (fromTree) {
+    family = items[id].family;
+    kind = items[id].kind;
+    treeQuery = "";
+  }
   if (id != null && !selectIds().includes(id)) {
     scope = "all";
     family = kind = "";
@@ -847,7 +998,7 @@ function lines() {
 function settings() {
   modal(
     "Вид рабочего места",
-    '<div class="stack">' +
+    '<div class="stack">' + viewSettings() +
       tabs(
         "quiet",
         ["А · Значки и текст", "Б · Только текст"],
@@ -865,15 +1016,33 @@ document.addEventListener("click", (e) => {
   const hit = e.target.closest("[data-tip]");
   if (hit) {
     if (hit.closest("#curves")) return;
+    if (e.pointerType === "touch") $("#tooltip").hidden = true;
     day = plotBins[+hit.dataset.tip].g[0];
     forecastPage();
     return;
   }
   const btn = e.target.closest("[data-do]");
-  if (!btn) return;
+  if (!btn) {
+    if (menu && e.target.closest("main")) { menu = false; render(); }
+    return;
+  }
   const [action, arg] = btn.dataset.do.split(":"),
     n = Number(arg);
   switch (action) {
+    case "retry": return render();
+    case "catalog":
+      showTree = !!n;
+      render();
+      if (showTree) $("#treeQuery").focus();
+      return;
+    case "treepick": return choose(n, true);
+    case "edit": return editPlan(n);
+    case "less":
+    case "more":
+      if (action === "less") $("#amount").stepDown();
+      else $("#amount").stepUp();
+      $("#amount").oninput();
+      return;
     case "menu":
       if (innerWidth <= 940) {
         menu = !menu;
@@ -895,7 +1064,7 @@ document.addEventListener("click", (e) => {
         : [...prefs().favorite, n];
       if (scope === "fav" && sku === n && !favorite.includes(n)) scope = "all";
       pref({ favorite });
-      if (dialog.open) $("#query").oninput();
+      if (dialog.open && $("#query")) $("#query").oninput();
       return;
     }
     case "filters":
@@ -1030,6 +1199,12 @@ document.addEventListener("click", (e) => {
 document.addEventListener("change", (e) => {
   const el = e.target,
     k = el.dataset.line;
+  if (el.dataset.pref) {
+    if (el.dataset.pref === "tree") showTree = el.checked;
+    option(el);
+    if (dialog.open) settings();
+    return;
+  }
   if (el.id === "day") {
     const pos = current().dates.indexOf(el.value);
     if (pos !== -1) {
@@ -1065,6 +1240,11 @@ document.addEventListener("paste", (e) => {
 });
 document.addEventListener("input", (e) => {
   const el = e.target;
+  if (el.id === "treeQuery") {
+    treeQuery = el.value;
+    catalogTree();
+    return;
+  }
   if (el.id === "comment") {
     comment = el.value;
     changed = true;
@@ -1080,6 +1260,7 @@ document.addEventListener("input", (e) => {
   pending[d] = el.value === "" ? null : Number(el.value);
   changed = true;
   $("#chart").innerHTML = chart();
+  if ($("#totals")) $("#totals").innerHTML = summaryLine();
   const model = planBasis(),
     plan = series("plan");
   $("#total").textContent = fm(sum(plan.values));
@@ -1140,6 +1321,11 @@ document.addEventListener("pointermove", (e) => {
       .filter((s) => s.values[j] != null)
       .map((s) => line(s.name + " · " + fm(s.values[j]), s.color, s.dash))
       .join("");
+  const point = plotBins[j].g;
+  if (page === "plan" && sku != null && point?.length === 1 && point[0] >= todayIndex()) {
+    const d = point[0];
+    tip.innerHTML += "<br>Правка · " + sign(value(sku,d,"plan") - value(sku,d,base)) + " уп.";
+  }
   tip.style.left =
     Math.max(0, Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 15)) +
     "px";
@@ -1150,6 +1336,7 @@ document.addEventListener("pointermove", (e) => {
 async function start() {
   try {
     read();
+    showTree = edition !== "cv" && !!prefs().tree;
     if (edition === "cv") {
       items = [];
       ws = { future: { dates: [] }, past: { dates: [] } };
@@ -1171,4 +1358,19 @@ async function start() {
     console.error(err);
   }
 }
+let resizeFrame;
+window.addEventListener("resize", () => {
+  cancelAnimationFrame(resizeFrame);
+  resizeFrame = requestAnimationFrame(() => {
+    const plot = $(".plot");
+    if (plot && plotSets?.length && plot.querySelector("svg")) {
+      const label = plot.querySelector("svg").getAttribute("aria-label");
+      if ($("#chart")) $("#chart").innerHTML = chart();
+      else {
+        plot.innerHTML = graph(plotSets, plotBins, ["clients","production"].includes(page) ? todayIndex() - Math.max(7, Math.floor(day/7)*7) : -1);
+        plot.querySelector("svg").setAttribute("aria-label", label);
+      }
+    }
+  });
+});
 start();

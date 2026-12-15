@@ -42,7 +42,7 @@ function operations() {
       '<div class="columns">' +
       section(
         "Рабочее место",
-        '<div class="stack"><b>Меню слева</b>' +
+        '<div class="stack">' + viewSettings() + '<b>Меню слева</b>' +
           tabs(
             "quiet",
             ["А · Значки и текст", "Б · Только текст"],
@@ -264,7 +264,7 @@ function operations() {
         note("Доли на неделю должны давать 100%. Дневные суммы сохраняются.") +
         '<button class="b primary">Распределить</button></div></form>';
     }
-    const palette = ["#187c70", "#c56930", "#385d91", "#826a97"];
+    const palette = ["var(--plan)", "var(--orange)", "var(--forecast)", "#a07dbd"];
     const legend = curves
       .map(
         ([name], j) =>
