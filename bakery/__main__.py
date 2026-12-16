@@ -42,6 +42,8 @@ def serve(model, host):
             ("/style.css", "style.css", "text/css"),
             ("/supply.js", "supply.js", "text/javascript"),
             ("/lab.js", "lab.js", "text/javascript"),
+            ("/model-lab.js", "model-lab.js", "text/javascript"),
+            ("/catalogue.js", "catalogue.js", "text/javascript"),
             ("/app.js", "app.js", "text/javascript"),
             ("/tools.js", "tools.js", "text/javascript"),
             ("/operations.js", "operations.js", "text/javascript"),
@@ -66,7 +68,7 @@ def serve(model, host):
                 elif url.path in assets:
                     body, mime = assets[url.path]
                 else:
-                    if url.path == "/lab":
+                    if url.path in ("/lab", "/lab-panel"):
                         query = parse_qs(
                             url.query,
                             max_num_fields=4,
@@ -81,7 +83,9 @@ def serve(model, host):
                         today = date.fromisoformat(params.pop("today"))
                         if abs((today - datetime.now(UTC).date()).days) > 1:
                             raise ValueError()
-                        result = report(model, today, **params)
+                        result = report(
+                            model, today, **params, detail=url.path == "/lab-panel"
+                        )
                     elif url.path == "/catalog":
                         result = model.items
                     elif url.path == "/view":
@@ -106,6 +110,8 @@ def serve(model, host):
                         result, ensure_ascii=False, allow_nan=False
                     ).encode()
                     mime = "application/json"
+                    if url.path == "/lab-panel":
+                        body = gzip.compress(body, compresslevel=2)
             except ValueError:
                 self.send_error(400)
                 return
@@ -114,7 +120,7 @@ def serve(model, host):
                 "Content-Type",
                 mime if mime == "image/png" else mime + "; charset=utf-8",
             )
-            if url.path == "/workspace":
+            if url.path in ("/workspace", "/lab-panel"):
                 self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Length", str(len(body)))
             self.send_header(

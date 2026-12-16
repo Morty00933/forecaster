@@ -225,7 +225,7 @@ const pages = {
   clients: ["people", "Клиенты"],
   supply: ["box", "Автозаказ"],
   production: ["box", "План выпуска"],
-  lab: ["flask", "Модели 52 недель"],
+  lab: ["flask", "Model Lab · 52 недели"],
   experiments: ["flask", "Эксперименты"],
   accuracy: ["target", "Точность"],
   rules: ["sliders", "Коэффициенты"],
@@ -356,7 +356,7 @@ function graph(sets, bins, focus) {
   const x = (j) => (bins.length === 1 ? W / 2 : left + j * dx),
     y = (z) => H - 33 - ((z - base) / (4 * step)) * (H - 54);
   let html = "";
-  if (bins.length === 35) {
+  if (bins.length === 35 && bins[0].s) {
     for (let j = 7; j < 35; j += 7)
       html +=
         '<path d="M' +
@@ -398,7 +398,7 @@ function graph(sets, bins, focus) {
       "</text>";
   }
   bins.forEach((g, k) => {
-    const stride = Math.ceil((bins.length - 1) / Math.max(1, Math.floor((W - left - 40) / (bins.length < 10 ? 82 : 74))));
+    const stride = Math.max(1, Math.ceil((bins.length - 1) / Math.max(1, Math.floor((W - left - 40) / (bins.length < 10 ? 82 : 74)))));
     if (k !== bins.length - 1 && (k % stride || bins.length - 1 - k < stride * 0.65)) return;
     html +=
       '<text x="' +

@@ -1,3 +1,5 @@
+from time import perf_counter
+
 import numpy as np
 from lightgbm import Dataset, train
 
@@ -54,12 +56,14 @@ def _samples(x, horizon, start):
     return a, y, query, level
 
 
-def _direct(x, horizon, start):
+def _direct(x, horizon, start, diagnostics=None):
     a, y, query, level = _samples(x, horizon, start)
+    begin = perf_counter()
     # Общая регрессия со свободным членом и L2-регуляризацией.
     linear = np.column_stack((a, np.ones(len(a))))
     beta = np.linalg.solve(linear.T @ linear + np.eye(linear.shape[1]), linear.T @ y)
     ridge = (query @ beta[:-1] + beta[-1]).reshape(len(x), horizon)
+    split = perf_counter()
     model = train(
         {
             "objective": "regression_l1",
@@ -76,6 +80,11 @@ def _direct(x, horizon, start):
         num_boost_round=55,
     )
     trees = model.predict(query, num_threads=2).reshape(len(x), horizon)
+    if diagnostics is not None:
+        diagnostics["ridge_ms"] = (split - begin) * 1000
+        diagnostics["trees_ms"] = (perf_counter() - split) * 1000
+        diagnostics["LightGBM"] = model.feature_importance(importance_type="gain").tolist()
+        diagnostics["Ridge"] = np.abs(beta[:-1] * a.std(axis=0)).tolist()
     return np.maximum(0, ridge * level), np.maximum(0, trees * level)
 
 
@@ -111,7 +120,7 @@ def allocate(total, weights, allowed):
     return np.divide(w, denom, out=np.zeros_like(w), where=denom > 0) * total
 
 
-def predict(history, groups, *, start=0, allowed=None):
+def predict(history, groups, *, start=0, allowed=None, diagnostics=None):
     """Возвращает прогнозы, вес ансамбля и согласованные суммы категорий."""
     x = _panel(history)
     if x.shape[1] < 104:
@@ -125,13 +134,17 @@ def predict(history, groups, *, start=0, allowed=None):
     if allowed.shape != (len(x),) or allowed.dtype.kind != "b":
         raise ValueError("Eligibility mismatch")
     x = x * allowed[:, None]
+    begin = perf_counter()
     _, dev = _direct(x[:, :-13], 13, start)
     weight = fit_weight(x[:, -13:], x[:, -65:-52], dev)
-    ridge, trees = _direct(x, 52, start)
+    tuning = perf_counter() - begin
+    ridge, trees = _direct(x, 52, start, diagnostics)
     from catboost import CatBoostRegressor
 
     features, labels_y, query, level = _samples(x, 52, start)
-    if np.ptp(labels_y) == 0:
+    begin = perf_counter()
+    constant = np.ptp(labels_y) == 0
+    if constant:
         cat = np.broadcast_to(level * labels_y[0], (len(x), 52))
     else:
         learner = CatBoostRegressor(
@@ -148,9 +161,15 @@ def predict(history, groups, *, start=0, allowed=None):
         cat = np.maximum(
             0, learner.predict(query, thread_count=2).reshape(len(x), 52) * level
         )
+    if diagnostics is not None:
+        diagnostics["cat_ms"] = (perf_counter() - begin) * 1000
+        diagnostics["CatBoost"] = ([0.0] * features.shape[1] if constant else
+            learner.get_feature_importance(type="PredictionValuesChange", thread_count=2).tolist())
     del features, query
+    begin = perf_counter()
     naive = x[:, -52:]
     ensemble = (1 - weight) * naive + weight * trees
+    category_start = perf_counter()
     grouped = np.zeros_like(trees)
     totals = {}
     for group in np.unique(labels):
@@ -162,6 +181,7 @@ def predict(history, groups, *, start=0, allowed=None):
         scores += x[mask].mean(1, keepdims=True) * 0.01
         grouped[mask] = allocate(volume[0], scores, allowed[mask])
         totals[str(group)] = volume[0]
+    route_start = perf_counter()
     activity = (x[:, -26:] > 0).mean(1, keepdims=True)
     recent = x[:, -4:].mean(1, keepdims=True)
     old = x[:, -26:-4].mean(1, keepdims=True)
@@ -171,6 +191,10 @@ def predict(history, groups, *, start=0, allowed=None):
     route = np.where(
         (old > 0) & (recent < old * 0.4), 0.6 * recent + 0.4 * trees, route
     )
+    if diagnostics is not None:
+        diagnostics["ensemble_ms"] = (tuning + category_start - begin) * 1000
+        diagnostics["category_ms"] = (route_start - category_start) * 1000
+        diagnostics["route_ms"] = (perf_counter() - route_start) * 1000
     values = {
         "CatBoost · прямой прогноз": cat,
         "Ridge · прямой прогноз": ridge,

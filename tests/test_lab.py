@@ -37,6 +37,31 @@ class Lab(unittest.TestCase):
             with self.assertRaises(ValueError):
                 report(self.s, self.today, "orders", "past", ids)
 
+    def test_lab_panels(self):
+        for target in ("orders", "sales", "needs"):
+            past = report(self.s, self.today, target, "past", "2,7", detail=True)
+            self.assertIsNone(past["assignment"])
+            self.assertEqual(len(past["diagnostics"]["ms"]), len(past["models"]))
+            for entry, matrix in zip(
+                past["models"], past["panel"]["values"], strict=True
+            ):
+                np.testing.assert_allclose(np.sum(matrix, axis=0), entry["values"])
+            future = report(self.s, self.today, target, "future", "2,7", detail=True)
+            self.assertIsNone(future["panel"]["actual"])
+            if target == "needs":
+                self.assertIsNone(future["assignment"])
+                continue
+            expected = np.argmin(
+                np.abs(np.array(past["panel"]["values"]) - past["panel"]["actual"]).sum(
+                    2
+                ),
+                axis=0,
+            )
+            np.testing.assert_array_equal(expected, future["assignment"])
+            self.assertEqual(len(past["diagnostics"]["CatBoost"]), 15)
+            self.assertEqual(len(past["diagnostics"]["Ridge"]), 15)
+            self.assertEqual(len(past["diagnostics"]["LightGBM"]), 15)
+
     def test_accuracy(self):
         ix = top(self.s.past)
         result = report(self.s, self.today, "orders", "past", ",".join(map(str, ix)))

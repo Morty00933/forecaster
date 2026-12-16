@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from threading import Lock
+from time import perf_counter
 
 import numpy as np
 
@@ -16,7 +17,7 @@ _lock = Lock()
 
 
 @lru_cache(maxsize=6)
-def calculate(studio, cutoff, target):
+def _run(studio, cutoff, target):
     start = cutoff - 728
     hist = history_panel(studio, cutoff)[:, start:]
     if target != "orders":
@@ -42,7 +43,8 @@ def calculate(studio, cutoff, target):
             event=aggregate(result),
         )
 
-    for name, days in forecast(
+    diagnostics = {}
+    models = forecast(
         hist,
         "orders" if target == "orders" else "sales",
         groups=[v["kind"] for v in studio.items],
@@ -50,20 +52,84 @@ def calculate(studio, cutoff, target):
         stores=stores,
         extra=extra,
         explain=explain,
-    ):
+    )
+    timings = []
+    begin = perf_counter()
+    for name, days in models:
         if target == "needs":
             days = demand_shift(days, cycle)
         variants.append(("Математика", name, weekly(days)))
+        timings.append((perf_counter() - begin) * 1000)
+        begin = perf_counter()
     weight = None
     if target != "needs":
         models, weight, _ = predict(
-            weekly(hist), [v["family"] for v in studio.items], start=start // 7
+            weekly(hist),
+            [v["family"] for v in studio.items],
+            start=start // 7,
+            diagnostics=diagnostics,
         )
         variants.extend(("ML", name, m) for name, m in models.items())
-    return variants, weight, weekly(hist[:, -364:]), cycle, steps
+        timings.extend(
+            diagnostics.pop(k + "_ms")
+            for k in ("cat", "ridge", "trees", "ensemble", "category", "route")
+        )
+    diagnostics["ms"] = timings
+    flags = events[:, :728]
+    weeks = np.where(flags, np.nan, hist).reshape(len(hist), 104, 7)
+    clean = np.where(np.isnan(weeks), np.nanmedian(weeks, 1, keepdims=True), weeks)
+    previous = clean[:, -52:].reshape(len(hist), 364)
+    if target == "needs":
+        previous = demand_shift(np.column_stack((previous, previous[:, :extra])), cycle)
+    return (
+        (variants, weight, weekly(hist[:, -364:]), cycle, steps),
+        diagnostics,
+        weekly(previous),
+    )
 
 
-def report(studio, today, target, when, ids):
+def calculate(studio, cutoff, target):
+    return _run(studio, cutoff, target)[0]
+
+
+def _clear():
+    _run.cache_clear()
+    _assignments.cache_clear()
+
+
+calculate.cache_clear = _clear
+
+
+def _fact(studio, target):
+    return weekly(
+        studio.actual
+        if target == "orders"
+        else observations(studio.actual, CUT)["sales"]
+    )
+
+
+@lru_cache(maxsize=2)
+def _assignments(studio, target):
+    actual = _fact(studio, target)
+    variants = calculate(studio, CUT, target)[0]
+    errors = [np.abs(panel - actual).sum(1) for _, _, panel in variants]
+    return np.argmin(errors, axis=0)
+
+
+def lab_details(studio, cutoff, target, ix):
+    result, info, previous = _run(studio, cutoff, target)
+    baseline = result[2]
+    return {
+        "diagnostics": info,
+        "previous": previous[ix].tolist(),
+        "baseline": None if target == "needs" else baseline[ix].tolist(),
+        "assignment": _assignments(studio, target)[ix].tolist()
+        if cutoff >= CUT + 364 and target != "needs"
+        else None,
+    }
+
+
+def report(studio, today, target, when, ids, *, detail=False):
     if target not in ("sales", "orders", "needs") or when not in ("past", "future"):
         raise ValueError("Invalid scenario")
     parts = ids.split(",")
@@ -79,14 +145,10 @@ def report(studio, today, target, when, ids):
         raise ValueError("Insufficient history")
     with _lock:
         variants, weight, baseline, cycle, steps = calculate(studio, cutoff, target)
+        extra = lab_details(studio, cutoff, target, ix) if detail else {}
     actual = None
     if when == "past" and target != "needs":
-        fact = (
-            studio.actual
-            if target == "orders"
-            else observations(studio.actual, CUT)["sales"]
-        )
-        actual = weekly(fact[ix])
+        actual = _fact(studio, target)[ix]
     rows = []
     for family, name, panel in variants:
         p = panel[ix]
@@ -104,6 +166,17 @@ def report(studio, today, target, when, ids):
             "comparison": compare(actual, variants[best][2][ix], baseline[ix]),
         }
     return {
+        **extra,
+        **(
+            {
+                "panel": {
+                    "actual": actual.tolist() if actual is not None else None,
+                    "values": [v[ix].tolist() for _, _, v in variants],
+                }
+            }
+            if detail
+            else {}
+        ),
         "dates": stamps(cutoff, 52, 7),
         "end": stamps(cutoff + 363, 1, 1)[0],
         "count": len(ix),

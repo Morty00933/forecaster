@@ -8,7 +8,7 @@ from pathlib import Path
 
 from bakery.__main__ import TASKS
 from bakery.cases import Studio
-from bakery.lab import calculate
+from bakery.lab import calculate, lab_details
 from bakery.market import CUT, START, stamps
 from bakery.workspace import build_workspace, observations
 from vendor.forecast_math import weekly
@@ -84,6 +84,7 @@ if __name__ == "__main__":
                     f"{when}{target}-{start}",
                     {
                         "start": start,
+                        **lab_details(studio, cut, target, block),
                         "dates": stamps(cut, 52, 7),
                         "end": stamps(cut + 363, 1, 1)[0],
                         "weight": weight,

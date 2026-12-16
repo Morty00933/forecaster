@@ -41,6 +41,7 @@ jobs:
       - run: python -m coverage report -m --format=markdown >> "$GITHUB_STEP_SUMMARY"
       - run: for file in bakery/*.js; do node --check "$file" || exit 1; done
       - run: node tests/supply.cjs
+      - run: node tests/model-lab.cjs
       - run: python pages.py
       - run: node tests/snapshot.cjs
       - uses: actions/upload-pages-artifact@v4

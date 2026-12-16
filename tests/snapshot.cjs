@@ -9,6 +9,8 @@ function read(key) {
 const ws = read("periods");
 const env = vm.createContext({ ws });
 vm.runInContext(fs.readFileSync("bakery/snapshot.js", "utf8"), env);
+const lab = vm.runInContext(fs.readFileSync("bakery/model-lab.js","utf8")+";modelLab",env);
+const card = vm.runInContext(fs.readFileSync("bakery/catalogue.js","utf8")+";modelCard",env);
 const size = ws.batchSize;
 const last = read("catalog").length - 1;
 async function test(when, target) {
@@ -18,12 +20,19 @@ async function test(when, target) {
   const group = await env.demoModels(new URLSearchParams({ when, target, ids: ids.join(",") }));
   assert.equal(files.length, 3);
   assert.equal(group.count, ids.length);
+  lab.check(group);
+  assert.equal(!!group.assignment, when==="future" && target!=="needs" && group.dates[0]>"2025-12-28");
   const blocks = new Map(files.map((file) => {
     const block = read(file);
     return [block.start, block];
   }));
   const rows = ids.map((id) => [blocks.get(id - id % size), id % size]);
   for (const [j, model] of group.models.entries()) {
+    assert.ok(card(j,target,group.weight).every(Boolean));
+    const result = lab.evaluate(group.panel.actual,group.panel.values[j],0,52);
+    for (const [key,value] of Object.entries(model.metrics || {}))
+      assert.ok(Math.abs(value-result.metrics[key])<1e-10);
+    if(group.assignment) assert.deepEqual(Array.from(group.assignment),rows.map(([block,i])=>block.assignment[i]));
     let volume = 0, error = 0, delta = 0;
     for (let week = 0; week < 52; week++) {
       let total = 0;

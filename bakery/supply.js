@@ -1,6 +1,6 @@
 async function loadModels(query, signal) {
   if (window.demoModels) return window.demoModels(query, signal);
-  const response = await fetch("/lab?" + query, { signal });
+  const response = await fetch("/lab-panel?" + query, { signal });
   if (!response.ok) throw Error(response.status);
   return response.json();
 }

@@ -275,7 +275,8 @@ function operations() {
           "</label>",
       )
       .join("");
-    $("#actions").innerHTML = cmd("weekExport", "Выгрузить", "exp");
+    $("#actions").innerHTML = cmd("weekExport", "Выгрузить", "exp") +
+      (prod ? '<a class="link" href="https://morty00933.github.io/Morty00933/production-planning.html#import" target="_blank" rel="noopener">Импорт CSV в график Ганта ↗</a>' : "");
     $('[data-do="weekExport"]').onclick = () => csv(exportRows);
     out.innerHTML =
       toolbar +

@@ -43,6 +43,9 @@ async function demoModels(query, signal) {
   const data = {
     ...first,
     actual: first.actual && join((p) => p.actual),
+    previous: join((p) => p.previous),
+    baseline: first.baseline && join((p) => p.baseline),
+    assignment: first.assignment && join((p) => p.assignment),
     cycle: first.cycle && join((p) => p.cycle),
     steps: Object.fromEntries(Object.keys(first.steps).map((k) =>
       [k, join((p) => p.steps[k])])),
@@ -99,6 +102,7 @@ async function demoModels(query, signal) {
   return {
     ...data,
     count: ids.length,
+    panel: { actual: data.actual, values: data.models.map((m) => m[2]) },
     cycle: data.cycle ? [Math.min(...cycles), Math.max(...cycles)] : null,
     actual: data.actual ? aggregate(data.actual) : null,
     reference: data.actual ? {} : null,
