@@ -10,7 +10,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: docker compose build
+      - name: Build with the official Python image
+        run: |
+          image=python:3.11-slim-bookworm
+          if ! docker pull "$image"; then
+            echo "::warning::Could not pull Python from Docker Hub. Trying the Google mirror."
+            image="mirror.gcr.io/library/$image"
+            docker pull "$image"
+          fi
+          docker compose build --build-arg PYTHON_IMAGE="$image"
       - run: python3 check.py
       - run: node tests/supply.cjs
       - run: docker compose up -d --wait --wait-timeout 60
