@@ -1031,7 +1031,7 @@ function settings() {
 document.addEventListener("click", (e) => {
   const hit = e.target.closest("[data-tip]");
   if (hit) {
-    if (hit.closest("#curves")) return;
+    if (hit.closest("#curves, #labStudio")) return;
     if (e.pointerType === "touch") $("#tooltip").hidden = true;
     day = plotBins[+hit.dataset.tip].g[0];
     forecastPage();

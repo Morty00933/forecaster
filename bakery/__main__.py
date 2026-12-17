@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from .cases import Studio
+from .experiments import experiment
 from .lab import report
 from .workspace import build_workspace
 
@@ -42,6 +43,7 @@ def serve(model, host):
             ("/style.css", "style.css", "text/css"),
             ("/supply.js", "supply.js", "text/javascript"),
             ("/lab.js", "lab.js", "text/javascript"),
+            ("/experiments.js", "experiments.js", "text/javascript"),
             ("/model-lab.js", "model-lab.js", "text/javascript"),
             ("/catalogue.js", "catalogue.js", "text/javascript"),
             ("/app.js", "app.js", "text/javascript"),
@@ -68,7 +70,17 @@ def serve(model, host):
                 elif url.path in assets:
                     body, mime = assets[url.path]
                 else:
-                    if url.path in ("/lab", "/lab-panel"):
+                    if url.path == "/experiment":
+                        q = parse_qs(url.query, max_num_fields=4, strict_parsing=True)
+                        if set(q) != {"target", "when", "id", "today"}:
+                            raise ValueError()
+                        today = date.fromisoformat(q["today"][0])
+                        if abs((today - datetime.now(UTC).date()).days) > 1:
+                            raise ValueError()
+                        result = experiment(
+                            model, today, q["target"][0], q["when"][0], int(q["id"][0])
+                        )
+                    elif url.path in ("/lab", "/lab-panel"):
                         query = parse_qs(
                             url.query,
                             max_num_fields=4,

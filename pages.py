@@ -8,6 +8,7 @@ from pathlib import Path
 
 from bakery.__main__ import TASKS
 from bakery.cases import Studio
+from bakery.experiments import experiment
 from bakery.lab import calculate, lab_details
 from bakery.market import CUT, START, stamps
 from bakery.workspace import build_workspace, observations
@@ -94,3 +95,9 @@ if __name__ == "__main__":
                         "models": [[f, n, v[block].tolist()] for f, n, v in variants],
                     },
                 )
+            if target != "needs":
+                for i in range(len(studio.items)):
+                    write(
+                        f"ex-{when}-{target}-{i}",
+                        experiment(studio, today, target, when, i),
+                    )

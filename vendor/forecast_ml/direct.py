@@ -56,7 +56,7 @@ def _samples(x, horizon, start):
     return a, y, query, level
 
 
-def _direct(x, horizon, start, diagnostics=None):
+def _direct(x, horizon, start, diagnostics=None, contributions=None):
     a, y, query, level = _samples(x, horizon, start)
     begin = perf_counter()
     # Общая регрессия со свободным членом и L2-регуляризацией.
@@ -80,9 +80,13 @@ def _direct(x, horizon, start, diagnostics=None):
         num_boost_round=55,
     )
     trees = model.predict(query, num_threads=2).reshape(len(x), horizon)
+    elapsed = perf_counter() - split
+    if contributions is not None:
+        shap = model.predict(query, pred_contrib=True, num_threads=2)
+        contributions["LightGBM"] = shap.reshape(len(x), horizon, -1) * level[:, :, None]
     if diagnostics is not None:
         diagnostics["ridge_ms"] = (split - begin) * 1000
-        diagnostics["trees_ms"] = (perf_counter() - split) * 1000
+        diagnostics["trees_ms"] = elapsed * 1000
         diagnostics["LightGBM"] = model.feature_importance(importance_type="gain").tolist()
         diagnostics["Ridge"] = np.abs(beta[:-1] * a.std(axis=0)).tolist()
     return np.maximum(0, ridge * level), np.maximum(0, trees * level)
@@ -120,7 +124,7 @@ def allocate(total, weights, allowed):
     return np.divide(w, denom, out=np.zeros_like(w), where=denom > 0) * total
 
 
-def predict(history, groups, *, start=0, allowed=None, diagnostics=None):
+def predict(history, groups, *, start=0, allowed=None, diagnostics=None, contributions=None):
     """Возвращает прогнозы, вес ансамбля и согласованные суммы категорий."""
     x = _panel(history)
     if x.shape[1] < 104:
@@ -138,7 +142,7 @@ def predict(history, groups, *, start=0, allowed=None, diagnostics=None):
     _, dev = _direct(x[:, :-13], 13, start)
     weight = fit_weight(x[:, -13:], x[:, -65:-52], dev)
     tuning = perf_counter() - begin
-    ridge, trees = _direct(x, 52, start, diagnostics)
+    ridge, trees = _direct(x, 52, start, diagnostics, contributions)
     from catboost import CatBoostRegressor
 
     features, labels_y, query, level = _samples(x, 52, start)
@@ -165,6 +169,19 @@ def predict(history, groups, *, start=0, allowed=None, diagnostics=None):
         diagnostics["cat_ms"] = (perf_counter() - begin) * 1000
         diagnostics["CatBoost"] = ([0.0] * features.shape[1] if constant else
             learner.get_feature_importance(type="PredictionValuesChange", thread_count=2).tolist())
+    if contributions is not None:
+        if constant:
+            parts = np.zeros((len(query), query.shape[1] + 1))
+            parts[:, -1] = labels_y[0]
+        else:
+            from catboost import Pool
+
+            parts = learner.get_feature_importance(
+                Pool(query), type="ShapValues", thread_count=2
+            )
+        contributions["CatBoost"] = parts.reshape(len(x), 52, -1) * level[:, :, None]
+        for key in ("CatBoost", "LightGBM"):
+            contributions[key][~allowed] = 0
     del features, query
     begin = perf_counter()
     naive = x[:, -52:]

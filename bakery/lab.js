@@ -119,6 +119,7 @@ function showLab(out, data, title) {
     ["blend", "Свой ансамбль"],
     ...(data.cycle ? [] : [["route", "Автоподбор по SKU"]]),
     ["impact", "Факторы"],
+    ...(data.cycle ? [] : [["studio", "Эксперименты"]]),
   ];
   const names = rows.map((r, i) => [i, r.name]);
   const weeks = data.dates.map((s, i) => [
@@ -141,7 +142,7 @@ function showLab(out, data, title) {
     '<div class="lab-tabs" role="group" aria-label="Инструменты Model Lab">' +
     buttons +
     "</div>" +
-    '<div class="r flex lab-range">' +
+    '<div id="labStudio" hidden></div><div id="labStandard"><div class="r flex lab-range">' +
     "<strong>" +
     target +
     " · " +
@@ -152,10 +153,10 @@ function showLab(out, data, title) {
     select("labEnd", weeks, st.end - 1) +
     '<button class="b" id="labYear">Весь год</button><span class="push"></span><button class="b" id="labCsv">Выгрузить CSV</button></div>' +
     '<div id="labTools"></div><div id="labKPIs"></div><div class="r flex" id="labLegend"></div>' +
-    '<div id="curves" class="scroll plot"></div><div id="tooltip" hidden></div>' +
+    '<div id="curves" class="scroll plot"></div>' +
     note(message) +
     '<details><summary>По неделям, уп.</summary><div id="labWeekly"></div></details>' +
-    '<div id="labDistribution"></div><div id="labRank"></div>';
+    '<div id="labDistribution"></div><div id="labRank"></div></div><div id="tooltip" hidden></div>';
   const range = (i, j) =>
     data.dates
       .slice(i, j)
@@ -692,6 +693,15 @@ function showLab(out, data, title) {
     all("[data-mode]").forEach((b) =>
       b.setAttribute("aria-pressed", b.dataset.mode === st.mode)
     );
+    const studio = $("#labStudio");
+    studio.hidden = st.mode !== "studio";
+    $("#labStandard").hidden = !studio.hidden;
+    studio.replaceChildren();
+    if (!studio.hidden) {
+      plotSets = [];
+      openStudio(studio, data, ids, labTarget, labFuture, labRequest.signal);
+      return;
+    }
     tools.replaceChildren();
     tools.hidden = st.mode === "compare";
     if (st.mode === "catalog") explain(tools);

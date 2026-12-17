@@ -10,9 +10,9 @@
   },
   "forecast-ml": {
     "url": "https://github.com/Morty00933/forecast-ml",
-    "commit": "8ce2a06686c495b2fc5a1bac52402d4fbc7cc402",
+    "commit": "c04b445f2c5827bee8c7ffd652a8742704a744ea",
     "files": {
-      "forecast_ml/direct.py": "d84d5dcb65597e9db40a4b864ad3e63bca9c5ff0fd64ded4dee7bff02eca1223",
+      "forecast_ml/direct.py": "34f06330cc511f62bb9c5812cbec29776856e3c9e00d5fb83cafeb8e6266da2a",
       "forecast_ml/extended.py": "b6ab37c510bb3510e9424205aec5d96686d5cb9158d0d616e6c3eec5022ff77e",
       "forecast_ml/__init__.py": "fdaad7a659c07eef171b6000ae25e1e29d37162c1475325f87f8d5aa828aad90"
     }

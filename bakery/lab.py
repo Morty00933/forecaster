@@ -17,7 +17,7 @@ _lock = Lock()
 
 
 @lru_cache(maxsize=6)
-def _run(studio, cutoff, target):
+def _run(studio, cutoff, target, explain_trees=True):
     start = cutoff - 728
     hist = history_panel(studio, cutoff)[:, start:]
     if target != "orders":
@@ -44,6 +44,7 @@ def _run(studio, cutoff, target):
         )
 
     diagnostics = {}
+    contributions = {}
     models = forecast(
         hist,
         "orders" if target == "orders" else "sales",
@@ -68,6 +69,7 @@ def _run(studio, cutoff, target):
             [v["family"] for v in studio.items],
             start=start // 7,
             diagnostics=diagnostics,
+            contributions=contributions if explain_trees else None,
         )
         variants.extend(("ML", name, m) for name, m in models.items())
         timings.extend(
@@ -85,6 +87,7 @@ def _run(studio, cutoff, target):
         (variants, weight, weekly(hist[:, -364:]), cycle, steps),
         diagnostics,
         weekly(previous),
+        contributions,
     )
 
 
@@ -117,7 +120,7 @@ def _assignments(studio, target):
 
 
 def lab_details(studio, cutoff, target, ix):
-    result, info, previous = _run(studio, cutoff, target)
+    result, info, previous, _ = _run(studio, cutoff, target)
     baseline = result[2]
     return {
         "diagnostics": info,

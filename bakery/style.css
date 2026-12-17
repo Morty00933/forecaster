@@ -1163,6 +1163,28 @@ body[data-theme="blue"] {
 #labRank th { position:sticky; top:0; z-index:1 }
 #labRank td:first-child { white-space:normal; min-width:220px; text-align:left }
 #labLegend { font-size:13px; max-height:135px; overflow:auto }
+.lab-tabs { flex-wrap:wrap; row-gap:0 }
+#labStudio { margin:16px 0 }
+.ex-head,.ex-fields,.ex-stats { display:grid; gap:14px; align-items:end; margin:12px 0 }
+.ex-head { grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto }
+.ex-head span { color:var(--dim); align-self:center }
+.ex-fields,.ex-stats { grid-template-columns:repeat(4,minmax(0,1fr)) }
+#labStudio label { display:grid; gap:5px; font-size:13px; color:var(--dim) }
+#labStudio :is(input,select) { width:100%; min-width:0; font-size:14px; padding:7px; color:var(--ink,inherit) }
+#exForm { background:var(--surface); padding:6px 16px 14px; border-radius:8px }
+#exError { font-size:13px; color:var(--dim) }
+.ex-stats { border-block:1px solid var(--line); padding:14px 0; align-items:stretch }
+.ex-stats strong { display:block; font-size:21px; font-weight:550 }
+.ex-shap { max-width:860px }
+.ex-shap div { display:grid; align-items:center; grid-template-columns: minmax(110px,1fr) 2fr 70px; gap:8px; padding:5px 0; font-size:14px }
+.ex-shap i { height:11px; position:relative; background:linear-gradient(to right,transparent 49.8%,var(--dim) 49.8% 50.2%,transparent 50.2%) }
+.ex-shap em { background:var(--brand); height:100%; position:absolute }
+.ex-shap b { text-align:right; font-weight:500 }
+@media(max-width:760px){
+  .ex-head { grid-template-columns:100% }
+  .ex-fields,.ex-stats { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .ex-shap div { font-size:12px; grid-template-columns:105px 1fr 54px }
+}
 @media(max-width:1120px) {
   .lab-mix { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .lab-kpis { grid-template-columns:repeat(4,1fr); gap:10px }

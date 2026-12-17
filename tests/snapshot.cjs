@@ -12,6 +12,7 @@ vm.runInContext(fs.readFileSync("bakery/snapshot.js", "utf8"), env);
 const lab = vm.runInContext(fs.readFileSync("bakery/model-lab.js","utf8")+";modelLab",env);
 const card = vm.runInContext(fs.readFileSync("bakery/catalogue.js","utf8")+";modelCard",env);
 const size = ws.batchSize;
+const experiments = vm.runInContext(fs.readFileSync("bakery/experiments.js","utf8")+";labExperiment",env);
 const last = read("catalog").length - 1;
 async function test(when, target) {
   const ids = [last, size - 1, size, size + 1];
@@ -21,6 +22,26 @@ async function test(when, target) {
   assert.equal(files.length, 3);
   assert.equal(group.count, ids.length);
   lab.check(group);
+  if (target !== "needs") {
+    for (const [pos, id] of ids.entries()) {
+      const x = read("ex-" + when + "-" + target + "-" + id);
+      assert.deepEqual([x.id,x.target,x.start], [id,target,group.dates[0]]);
+      for (const [name,k] of [["CatBoost",33],["LightGBM",35]]) {
+        assert.equal(x.shap[name].length,52);
+        x.shap[name].forEach((row,i)=>experiments.reconcile(row,group.panel.values[k][pos][i]));
+      }
+      if (when === "future") {
+        assert.equal(x.actual,undefined);
+      } else {
+        assert.deepEqual(x.actual,Array.from(group.panel.actual[pos]));
+        assert.equal(experiments.localLevel(x.training,4,"mean").length,52);
+        for(let q=1;q<4;q++)
+          assert.deepEqual(x.training[q].slice(-13),x.actual.slice(13*(q-1),13*q));
+        for (const [k,panel] of group.panel.values.entries())
+          assert.deepEqual(x.folds[0][k],Array.from(panel[pos].slice(0,13)));
+      }
+    }
+  }
   assert.equal(!!group.assignment, when==="future" && target!=="needs" && group.dates[0]>"2025-12-28");
   const blocks = new Map(files.map((file) => {
     const block = read(file);
