@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const { gunzipSync } = require("node:zlib");
 function read(key) {
-  return JSON.parse(gunzipSync(fs.readFileSync("_site/" + key + ".bin")));
+  return JSON.parse(gunzipSync(fs.readFileSync((process.env.FORECAST_SITE || "_site") + "/" + key + ".bin")));
 }
 const ws = read("periods");
 const env = vm.createContext({ ws });

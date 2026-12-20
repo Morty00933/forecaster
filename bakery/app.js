@@ -1371,13 +1371,22 @@ async function start() {
       get("/catalog"),
       get("/workspace?today=" + dateNow()),
     ]);
+    if (window.demoGet && (!ws.release || ws.codes?.length !== items.length ||
+        items.some((item, i) => item.code !== ws.codes[i]))) {
+      throw Error("Версия каталога не совпала с прогнозом. Обнови страницу.");
+    }
     visible = prefs().visible;
     day = future ? todayIndex() : 354;
     if (prefs().remember && state.last != null) sku = state.last;
     window.addEventListener("hashchange", route);
     route();
   } catch (err) {
-    $("#root").textContent = "Не удалось открыть рабочее место. " + err.message;
+    $("#root").textContent = "Не удалось открыть рабочее место. " + err.message + " ";
+    const retry = document.createElement("button");
+    retry.className = "b";
+    retry.textContent = "Повторить";
+    retry.onclick = () => location.reload();
+    $("#root").append(retry);
     console.error(err);
   }
 }

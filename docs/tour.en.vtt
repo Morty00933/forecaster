@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+I compare 39 models on 52 weeks of orders for one croissant SKU.
+
+00:00:04.000 --> 00:00:08.000
+The first 26 weeks select a model. The next 26 test it.
+
+00:00:08.000 --> 00:00:12.000
+LightGBM predicts 52.9 packs. Feature effects add 2.9 to a base of 50.
+
+00:00:12.000 --> 00:00:16.000
+CatBoost starts at 50 too. Adding 3.6 gives 53.6 packs.
+
+00:00:16.000 --> 00:00:20.000
+Shifting the promotion by one week adds ₽1,459.70 in simulated losses.
+
+00:00:20.000 --> 00:00:24.000
+Refreshing LightGBM every 13 weeks lowered accuracy from 88.7% to 88.6%.

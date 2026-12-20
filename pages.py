@@ -1,9 +1,13 @@
 """Сборка демо для GitHub Pages из синтетических данных."""
 
 import gzip
+import hashlib
 import json
+import os
+import platform
 import shutil
 from datetime import UTC, datetime
+from importlib.metadata import version
 from pathlib import Path
 
 from bakery.__main__ import TASKS
@@ -12,22 +16,26 @@ from bakery.experiments import experiment
 from bakery.lab import calculate, lab_details
 from bakery.market import CUT, START, stamps
 from bakery.workspace import build_workspace, observations
+from results import source_version
 from vendor.forecast_math import weekly
 
-dest = Path("_site")
-dest.mkdir(exist_ok=True)
+dest = Path(os.environ.get("FORECAST_SITE", "_site"))
 
 
 def write(key, value):
     raw = json.dumps(
         value, separators=(",", ":"), ensure_ascii=False, allow_nan=False
     ).encode()
-    (dest / (key + ".bin")).write_bytes(gzip.compress(raw, compresslevel=2, mtime=0))
+    blob = gzip.compress(raw, compresslevel=2, mtime=0)
+    (dest / (key + ".bin")).write_bytes(blob)
+    return hashlib.sha256(blob).hexdigest()
 
 
 if __name__ == "__main__":
+    dest.mkdir(exist_ok=True)
     studio = Studio()
     today = datetime.now(UTC).date()
+    release = source_version()
     for path in Path("bakery").glob("*"):
         if path.suffix in [".js", ".css", ".png"]:
             shutil.copy(path, dest)
@@ -46,7 +54,20 @@ if __name__ == "__main__":
     for period in ("past", "future"):
         write("daily-" + period, workspace[period].pop("data"))
     workspace["batchSize"] = 32
-    write("periods", workspace)
+    workspace.update(
+        release=release,
+        codes=[v["code"] for v in studio.items],
+        build={
+            "commit": os.environ.get("GITHUB_SHA"),
+            "python": platform.python_version(),
+            "platform": platform.system(),
+            "packages": {
+                name: version(name)
+                for name in ("numpy", "lightgbm", "catboost", "scipy")
+            },
+        },
+        blocks={},
+    )
     write("cases", {k: studio.example(k) for k in TASKS})
     for period in (14, 52):
         reports = {
@@ -70,6 +91,7 @@ if __name__ == "__main__":
         ("future", (today - START).days - today.weekday()),
     ]:
         for target in ("orders", "sales", "needs"):
+            print(when, target, flush=True)
             variants, weight, baseline, cycle, steps = calculate(studio, cut, target)
             actual = None
             if when == "past" and target != "needs":
@@ -81,9 +103,13 @@ if __name__ == "__main__":
             size = workspace["batchSize"]
             for start in range(0, len(studio.items), size):
                 block = slice(start, start + size)
-                write(
-                    f"{when}{target}-{start}",
+                key = f"{when}{target}-{start}"
+                workspace["blocks"][key] = write(
+                    key,
                     {
+                        "key": key,
+                        "release": release,
+                        "codes": workspace["codes"][block],
                         "start": start,
                         **lab_details(studio, cut, target, block),
                         "dates": stamps(cut, 52, 7),
@@ -97,7 +123,12 @@ if __name__ == "__main__":
                 )
             if target != "needs":
                 for i in range(len(studio.items)):
-                    write(
-                        f"ex-{when}-{target}-{i}",
-                        experiment(studio, today, target, when, i),
+                    key = f"ex-{when}-{target}-{i}"
+                    workspace["blocks"][key] = write(
+                        key,
+                        {
+                            **experiment(studio, today, target, when, i),
+                            "release": release,
+                        },
                     )
+    write("periods", workspace)

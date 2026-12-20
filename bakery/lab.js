@@ -3,9 +3,9 @@ let labFuture = false,
   labRequest;
 const labSelection = new Map();
 const labTargets = [
-  ["orders", "Заказы"],
+  ["orders", "Ожидаемые заказы"],
   ["sales", "Продажи"],
-  ["needs", "Валовая потребность"],
+  ["needs", "Потребность к дате выпуска"],
 ];
 const labPct = (x) =>
   x == null ? "—" : (100 * x).toFixed(1).replace(".", ",") + "%";
@@ -154,7 +154,7 @@ function showLab(out, data, title) {
     '<button class="b" id="labYear">Весь год</button><span class="push"></span><button class="b" id="labCsv">Выгрузить CSV</button></div>' +
     '<div id="labTools"></div><div id="labKPIs"></div><div class="r flex" id="labLegend"></div>' +
     '<div id="curves" class="scroll plot"></div>' +
-    note(message) +
+    note(message + (data.release ? " Снимок " + esc(data.release) + "." : "")) +
     '<details><summary>По неделям, уп.</summary><div id="labWeekly"></div></details>' +
     '<div id="labDistribution"></div><div id="labRank"></div></div><div id="tooltip" hidden></div>';
   const range = (i, j) =>
@@ -177,7 +177,7 @@ function showLab(out, data, title) {
           fmt(m.fa),
           fmt(m.bias),
           fmt(m.wape),
-          labNumber(m.mae),
+          m.mae.toFixed(2).replace(".", ","),
           fmt(m.coverage),
           fmt(m.peak_error),
         ]
@@ -264,6 +264,7 @@ function showLab(out, data, title) {
     $("#labCsv").onclick = () =>
       csv([
         [
+          "Версия расчёта",
           "Выборка",
           "Показатель",
           "Период",
@@ -275,9 +276,10 @@ function showLab(out, data, title) {
           ...data.dates.slice(first, end),
         ],
         ...plotSets.map((r) => [
+          data.release || "Локальный расчёт " + ws.today,
           title,
           target,
-          labFuture ? "Прогноз" : "История",
+          labFuture ? "Прогноз на " + ws.today : "История",
           r.family ?? "",
           r.name,
           ...(fact ? metrics(r.metrics) : []),
@@ -370,6 +372,14 @@ function showLab(out, data, title) {
       .filter((r) => st.family === "all" || r.family === st.family)
       .sort((a, b) => (b.metrics?.fa ?? -1) - (a.metrics?.fa ?? -1));
     const top = selected[0];
+    const same = !data.cycle && data.panel.values[38].every((r,i) =>
+      r.slice(st.first, st.end).every((v,j) => v === data.panel.values[36][i][j+st.first]));
+    const qualified = selected.find(r => r.metrics?.fa >= 0.9 &&
+      r.metrics.coverage === 1 && Math.abs(r.metrics.bias) <= 0.05);
+    const choice = fact ? " Для плана нужны FA от 90%, смещение в пределах ±5% и полное покрытие. " +
+      (qualified ? "Первый подходящий вариант — «" + esc(qualified.name) +
+        "». Ошибка на пиках " + fmt(qualified.metrics.peak_error) + "." :
+        "Подходящего варианта в выборке нет.") : "";
     const compare =
       fact && top.metrics.fa != null
         ? "Лидер по FA на выбранных неделях — " +
@@ -383,7 +393,7 @@ function showLab(out, data, title) {
     const ci = data.reference?.comparison;
     const interval =
       ci && st.first === 0 && st.end === 52 && st.family === "all"
-        ? " Разница FA с базой, п. п. — " +
+        ? " Разница FA с базой для модели «" + esc(data.reference.name) + "», п. п. — " +
           labNumber(100 * ci.delta) +
           " (95% интервал от " +
           labNumber(100 * ci.low) +
@@ -416,7 +426,7 @@ function showLab(out, data, title) {
           ? note(
               compare +
                 interval +
-                " Выбор по тому же периоду описывает прошлое."
+                choice + " Выбор по тому же периоду описывает прошлое."
             )
           : "") +
         table(
@@ -445,7 +455,7 @@ function showLab(out, data, title) {
                   '">' +
                   esc(r.name) +
                   "</button>",
-              r.family,
+              i === 38 && same ? "ML · совпадает с ансамблем" : r.family,
               labNumber(sum(r.values)),
               ...(fact ? metrics(r.metrics) : []),
               i == null

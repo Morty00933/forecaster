@@ -691,7 +691,8 @@ function openStudio(root, data, ids, target, future, signal) {
                 new URLSearchParams({ when, target, id, today: ws.today })
             );
       if (!area.isConnected || token !== revision) return;
-      if (x.id !== id || x.target !== target || x.start !== data.dates[0])
+      if (x.id !== id || x.target !== target || x.start !== data.dates[0] ||
+          (window.demoGet && x.release !== data.release))
         throw Error("Срезы не совпадают");
       detail = x;
       if (action === "rolling") rolling(x);

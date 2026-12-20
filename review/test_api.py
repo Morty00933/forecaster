@@ -2,6 +2,7 @@ import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 
 from fastapi.testclient import TestClient
 
@@ -23,16 +24,25 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(original["week"], "2024-12-30")
         self.assertGreater(original["base"], 0)
 
-        def submit(_):
-            return self.client.put(self.url, json=self.change).status_code
+        gate = Barrier(2, timeout=10)
+        changes = [self.change, dict(self.change, units=56, reason="Промо")]
+
+        def submit(update):
+            with TestClient(create_app(self.path)) as tab:
+                self.assertEqual(tab.get(self.url).json()["version"], 0)
+                gate.wait()
+                return tab.put(self.url, json=update).status_code
 
         with ThreadPoolExecutor(2) as pool:
-            self.assertEqual(sorted(pool.map(submit, [1, 2])), [200, 409])
+            statuses = list(pool.map(submit, changes))
+            self.assertEqual(sorted(statuses), [200, 409])
+        winner = changes[statuses.index(200)]
         restored = TestClient(create_app(self.path)).get(self.url).json()
-        self.assertEqual(restored["units"], 0)
+        self.assertEqual(restored["units"], winner["units"])
+        self.assertEqual(restored["version"], 1)
         self.assertEqual(restored["base"], original["base"])
         self.assertEqual(len(restored["history"]), 1)
-        self.assertEqual(restored["history"][0]["reason"], self.change["reason"])
+        self.assertEqual(restored["history"][0]["reason"], winner["reason"])
         self.assertEqual(self.client.get("/api/plans/P1002").json()["version"], 0)
 
     def test_history_during_edits(self):
@@ -58,6 +68,11 @@ class PlanTest(unittest.TestCase):
             {"units": -1},
             {"units": True},
             {"units": 0.25},
+            {"units": 1_000_001},
+            {"units": None},
+            {"reason": ""},
+            {"reason": "а" * 181},
+            {"units": self.client.get(self.url).json()["units"]},
             {"reason": "  "},
             {"version": -1},
         ]:
@@ -68,3 +83,5 @@ class PlanTest(unittest.TestCase):
             self.client.put("/api/plans/invalid", json=self.change).status_code, 404
         )
         self.assertEqual(self.client.get(self.url).json()["history"], [])
+        self.assertEqual(self.client.get("/api/plans/invalid").status_code, 404)
+        self.assertEqual(self.client.put(self.url, json=self.change).json()["units"], 0)

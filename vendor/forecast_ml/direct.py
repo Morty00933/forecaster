@@ -18,14 +18,16 @@ def design(history, horizon, start=0):
         raise ValueError("Invalid history or horizon")
     scale = np.maximum(1, x[:, -26:].mean(1))
     steps = np.arange(horizon)
-    angle = 2 * np.pi * (start + x.shape[1] + steps) / 52
+    # Equal weeks must share one value. Otherwise platform-specific sin/cos
+    # errors near zero can create different split candidates in LightGBM.
+    angle = 2 * np.pi * ((start + x.shape[1] + steps) % 52) / 52
     features = [x[:, -lag] / scale for lag in (1, 2, 3, 4, 13, 26)]
     features.extend(
         [
             x[:, -4:].mean(1) / scale,
             x[:, -13:].mean(1) / scale,
             (x[:, -13:] > 0).mean(1),
-            np.log1p(scale),
+            np.round(np.log1p(scale), 10),
         ]
     )
     z = np.repeat(np.column_stack(features), horizon, axis=0)
@@ -38,6 +40,8 @@ def design(history, horizon, start=0):
             np.sin(2 * angle),
         )
     )
+    calendar[:, 1:] = np.round(calendar[:, 1:], 10)
+    calendar[calendar == 0] = 0.0  # Canonicalize signed zero in the feature hash.
     return np.column_stack((z, np.tile(calendar, (len(x), 1)))), scale[:, None]
 
 
@@ -203,15 +207,23 @@ def predict(history, groups, *, start=0, allowed=None, diagnostics=None, contrib
     recent = x[:, -4:].mean(1, keepdims=True)
     old = x[:, -26:-4].mean(1, keepdims=True)
     # Редкий спрос, новинки и снижение определяются только по истории.
-    route = np.where(activity < 0.45, x[:, -26:].mean(1, keepdims=True), ensemble)
-    route = np.where((old == 0) & (recent > 0), recent, route)
-    route = np.where(
-        (old > 0) & (recent < old * 0.4), 0.6 * recent + 0.4 * trees, route
+    declining = (old > 0) & (recent < old * 0.4)
+    new = (old == 0) & (recent > 0)
+    empty = (old == 0) & (recent == 0)
+    masks = [empty, new, declining, activity < 0.45]
+    route = np.select(
+        masks, [0.0, recent, 0.6 * recent + 0.4 * trees, x[:, -26:].mean(1, keepdims=True)],
+        default=ensemble,
     )
     if diagnostics is not None:
         diagnostics["ensemble_ms"] = (tuning + category_start - begin) * 1000
         diagnostics["category_ms"] = (route_start - category_start) * 1000
         diagnostics["route_ms"] = (perf_counter() - route_start) * 1000
+        diagnostics["routes"] = np.select(
+            [~allowed[:, None], *masks],
+            ["excluded", "zero", "new", "declining", "intermittent"],
+            default="ensemble",
+        ).ravel().tolist()
     values = {
         "CatBoost · прямой прогноз": cat,
         "Ridge · прямой прогноз": ridge,

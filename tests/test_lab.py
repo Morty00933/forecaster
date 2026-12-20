@@ -94,9 +94,15 @@ class Lab(unittest.TestCase):
 
     def test_isolation(self):
         s = Studio()
-        before = calculate(s, CUT, "needs")[0]
+        before = {k: calculate(s, CUT, k)[0] for k in ("needs", "orders", "sales")}
         s.actual[:] = 0
         calculate.cache_clear()
-        after = calculate(s, CUT, "needs")[0]
-        for a, b in zip(before, after, strict=True):
-            np.testing.assert_equal(a[2], b[2])
+        for target, original in before.items():
+            after = calculate(s, CUT, target)[0]
+            for a, b in zip(original, after, strict=True):
+                np.testing.assert_equal(a[2], b[2])
+        empty = report(s, self.today, "orders", "past", "0,1", detail=True)
+        for model in empty["models"]:
+            m = model["metrics"]
+            self.assertEqual((m["fa"], m["wape"], m["bias"]), (None, None, None))
+            self.assertAlmostEqual(m["mae"] * m["rows"], m["excess"])
